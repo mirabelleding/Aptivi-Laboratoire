@@ -134,27 +134,31 @@ sequenceDiagram
 
 ### Transactional Acquisition and Concurrency
 
-Vacancy acquisition uses SQLite `BEGIN IMMEDIATE` to evaluate eligibility and
-persist the claim within one write transaction. A successful claim records the
-worker identity, acquisition timestamp, and `in_progress` state before the
-worker proceeds to execution.
+Vacancy acquisition uses SQLAlchemy Core and SQLite `BEGIN IMMEDIATE` to
+evaluate eligibility and persist the claim within one write transaction.
+A successful claim inserts or updates the corresponding `applications` row
+by `job_id`, recording the worker identity, acquisition timestamp, and
+`in_progress` state before the worker proceeds to execution.
 
 Batch selection filters the canonical work queue by the configured fit threshold,
-retry eligibility, document readiness, and applicable exclusions. Eligible
-vacancies are selected using `ORDER BY RANDOM()` rather than a fixed ordering
-by fit score or employer. Explicit target selection follows a separate query
-path and still applies identity and concurrency guards.
+retry eligibility, and applicable exclusions. Eligible vacancies are selected
+using SQLAlchemy's `func.random()` rather than a fixed ordering by fit score
+or employer.
 
-The claim predicates account for duplicate application targets, active ATS
-provider claims, and (when recruitment-mail integration is enabled) concurrent
-applications associated with the same identified employer. These are scheduling
-constraints within the shared application state, not guarantees about external
-provider availability or the completeness of employer identification.
+Application eligibility is evaluated through Python functions registered
+as SQLite predicates on the active database connection. These functions
+are invoked directly within the SQLAlchemy query to determine whether:
 
-An advisory lock scoped to the runtime directory prevents concurrent independent
-application runners against the same application state. Worker concurrency
-within a single run is distinct from the concurrency of independent runs and
-from preparation-stage request budgets.
+- The vacancy has already been submitted or claimed through another source.
+- Another worker is currently applying through the same ATS provider.
+- Concurrent applications within the same identified employer scope
+  are prevented when recruitment-mail integration is enabled to reduce
+  ambiguity in associating verification emails with applications.
+
+Guard evaluation, vacancy selection, and claim persistence occur within
+the same database transaction, preventing race conditions between workers.
+These constraints coordinate Aptivi's own workers rather than guarantee
+external provider availability or complete employer identification.
 
 ### Agent Protocol Abstraction
 

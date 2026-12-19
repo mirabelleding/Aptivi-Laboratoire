@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-import os
 import webbrowser
 from html import escape
 from pathlib import Path
 
 from rich.console import Console
+from sqlalchemy import func, select
 
-from aptivi.runtime.config.paths import APP_DIR, JOBS_DB_PATH
-from aptivi.vacancies.storage.connection import get_connection
+from aptivi.runtime.config.paths import APP_DIR
+from aptivi.vacancies.storage._database import pipeline_connection
+from aptivi.vacancies.storage.schema import job_state
 
 console = Console()
 
@@ -28,55 +29,78 @@ def generate_dashboard(output_path: str | None = None) -> str:
         else APP_DIR / "dashboard.html"
     )
 
-    conn = get_connection()
+    c = job_state.c
+    count = func.count()
+    high = count.filter(c.fit_score >= 7).label("high_fit")
+    total_count = count.label("total")
 
-    # Stats
-    total = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
-    ready = conn.execute(
-        "SELECT COUNT(*) FROM jobs "
-        "WHERE full_description IS NOT NULL AND application_url IS NOT NULL"
-    ).fetchone()[0]
-    scored = conn.execute(
-        "SELECT COUNT(*) FROM jobs WHERE fit_score IS NOT NULL"
-    ).fetchone()[0]
-    high_fit = conn.execute(
-        "SELECT COUNT(*) FROM jobs WHERE fit_score >= 7"
-    ).fetchone()[0]
-
-    # Score distribution
-    score_dist: dict[int, int] = {}
-
-    if scored:
-        rows = conn.execute(
-            "SELECT fit_score, COUNT(*) FROM jobs "
-            "WHERE fit_score IS NOT NULL "
-            "GROUP BY fit_score ORDER BY fit_score DESC"
-        ).fetchall()
-
-        for r in rows:
-            score_dist[r[0]] = r[1]
-
-    # Site stats
-    site_stats = conn.execute("""
-        SELECT site,
-               COUNT(*) as total,
-               SUM(CASE WHEN fit_score >= 7 THEN 1 ELSE 0 END) as high_fit,
-               SUM(CASE WHEN fit_score BETWEEN 5 AND 6 THEN 1 ELSE 0 END) as mid_fit,
-               SUM(CASE WHEN fit_score < 5 AND fit_score IS NOT NULL THEN 1 ELSE 0 END) as low_fit,
-               SUM(CASE WHEN fit_score IS NULL THEN 1 ELSE 0 END) as unscored,
-               ROUND(AVG(fit_score), 1) as avg_score
-        FROM jobs GROUP BY site ORDER BY high_fit DESC, total DESC
-    """).fetchall()
-
-    # All scored jobs (5+), ordered by score desc
-    jobs = conn.execute("""
-        SELECT url, title, salary, description, location, site, strategy,
-               full_description, application_url, detail_error,
-               fit_score, score_reasoning
-        FROM jobs
-        WHERE fit_score >= 5
-        ORDER BY fit_score DESC, site, title
-    """).fetchall()
+    with pipeline_connection() as conn, conn.begin():
+        conn.exec_driver_sql("BEGIN")
+        total, ready, scored, high_fit = conn.execute(
+            select(
+                count,
+                count.filter(
+                    c.full_description.is_not(None),
+                    c.application_url.is_not(None),
+                ),
+                count.filter(c.fit_score.is_not(None)),
+                high,
+            )
+            .select_from(job_state),
+        ).one()
+        score_dist = dict(
+            conn.execute(
+                select(c.fit_score, count)
+                .where(c.fit_score.is_not(None))
+                .group_by(c.fit_score)
+                .order_by(c.fit_score.desc()),
+            ).all()
+        )
+        site_stats = conn.execute(
+            select(
+                c.site,
+                total_count,
+                high,
+                count.filter(
+                    c.fit_score.between(5, 6)
+                ).label("mid_fit"),
+                count.filter(c.fit_score < 5).label("low_fit"),
+                count.filter(
+                    c.fit_score.is_(None)
+                ).label("unscored"),
+                func.round(
+                    func.avg(c.fit_score),
+                    1,
+                ).label("avg_score"),
+            )
+            .group_by(c.site)
+            .order_by(
+                high.desc(),
+                total_count.desc(),
+            ),
+        ).mappings().all()
+        jobs = conn.execute(
+            select(
+                c.url,
+                c.title,
+                c.salary,
+                c.description,
+                c.location,
+                c.site,
+                c.strategy,
+                c.full_description,
+                c.application_url,
+                c.detail_error,
+                c.fit_score,
+                c.score_reasoning,
+            )
+            .where(c.fit_score >= 5)
+            .order_by(
+                c.fit_score.desc(),
+                c.site,
+                c.title,
+            ),
+        ).mappings().all()
 
     # Color map per site
     colors = {

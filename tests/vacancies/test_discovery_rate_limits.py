@@ -4,7 +4,6 @@ from email.utils import format_datetime
 from urllib.error import HTTPError
 
 import pytest
-
 from aptivi.runtime.infrastructure import rate_limit as limits
 from aptivi.vacancies.discovery import workday_cache
 from aptivi.vacancies.discovery.jobspy_errors import capture_provider_errors

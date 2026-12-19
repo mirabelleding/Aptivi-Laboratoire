@@ -1,9 +1,11 @@
-import sqlite3
-
+import pytest
 from aptivi.vacancies.identity import (
     canonical_job_identity,
-    register_application_guard,
+    register_identity_claim_predicate,
 )
+from aptivi.vacancies.storage._database import pipeline_connection
+from aptivi.vacancies.storage.schema import applications, job_state
+from sqlalchemy import func, select
 
 
 def test_greenhouse_job_and_apply_aliases():
@@ -35,34 +37,49 @@ def test_greenhouse_job_and_apply_aliases():
     )
 
 
-def test_guard_blocks_cross_source_in_progress_and_applied():
-    conn = sqlite3.connect(":memory:")
-    conn.execute(
-        'CREATE TABLE jobs (url TEXT, application_url TEXT, applied_at TEXT, '
-        'apply_status TEXT, apply_error TEXT)',
-    )
+@pytest.mark.parametrize(
+    "application",
+    [
+        {"apply_status": "in_progress"},
+        {"apply_status": "applied"},
+        {"apply_status": "needs_review"},
+        {"apply_status": "human_required"},
+        {"apply_status": "manual"},
+        {"applied_at": "2026-01-01T00:00:00+00:00"},
+        {
+            "apply_status": "excluded",
+            "apply_error": "already_applied",
+        },
+    ],
+)
+def test_guard_blocks_cross_source(seed_job, application):
     url = "https://boards.greenhouse.io/acme/jobs/123"
-    conn.execute(
-        "INSERT INTO jobs VALUES (?, ?, NULL, 'in_progress', NULL)",
-        (url, url),
-    )
-    conn.execute(
-        "INSERT INTO jobs VALUES ('https://example.com/job', ?, NULL, NULL, NULL)",
-        (url,),
-    )
-    register_application_guard(conn)
-    result = conn.execute(
-        'SELECT url FROM jobs WHERE apply_status IS NULL AND '
-        'unique_application_candidate(url, application_url)',
-    ).fetchall()
-    assert result == []
-    conn.execute("UPDATE jobs SET apply_status = NULL")
-    register_application_guard(conn)
-    assert (
+    alias = "https://example.com/job"
+    seed_job(url, application=application)
+    seed_job(alias, application_url=url)
+
+    with pipeline_connection() as conn, conn.begin():
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        register_identity_claim_predicate(conn)
+        candidate = func.unique_application_candidate(
+            job_state.c.url,
+            job_state.c.application_url,
+        )
+        eligible = conn.scalars(
+            select(job_state.c.url).where(candidate),
+        ).all()
+        assert eligible == [url]
+
         conn.execute(
-            'SELECT COUNT(*) FROM jobs WHERE unique_application_candidate(url, '
-            'application_url)',
-        ).fetchone()[0]
-        == 2
-    )
-    conn.close()
+            applications.update()
+            .values(
+                applied_at=None,
+                apply_status=None,
+                apply_error=None,
+            ),
+        )
+        register_identity_claim_predicate(conn)
+        eligible = conn.scalars(
+            select(job_state.c.url).where(candidate),
+        ).all()
+        assert set(eligible) == {url, alias}

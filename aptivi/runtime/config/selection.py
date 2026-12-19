@@ -1,7 +1,7 @@
 import os
 import shutil
 
-from aptivi.runtime.config.environment import load_env
+from aptivi.runtime.config.environ import load_env
 
 AGENT_BACKENDS = ("claude", "codex")
 LLM_PROVIDERS = ("gemini", "openai", "local", "codex")

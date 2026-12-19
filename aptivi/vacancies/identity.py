@@ -3,6 +3,10 @@ from __future__ import annotations
 import re
 from urllib.parse import parse_qs, urlsplit
 
+from sqlalchemy import Connection, and_, or_, select
+
+from aptivi.vacancies.storage.schema import job_state
+
 _UUID = re.compile(
     r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",
     re.I,
@@ -96,7 +100,7 @@ def canonical_job_identity(
     return ats_identity(application_url) or ats_identity(url)
 
 
-def register_application_guard(conn) -> None:
+def register_identity_claim_predicate(conn: Connection) -> None:
     """Call under BEGIN IMMEDIATE before selecting an application candidate.
 
     Protect known ATS vacancies already submitted, claimed, or requiring review.
@@ -105,22 +109,45 @@ def register_application_guard(conn) -> None:
     protected = {}
 
     for url, apply_url in conn.execute(
-        """SELECT url, application_url FROM jobs
-           WHERE applied_at IS NOT NULL OR apply_status IN ('applied', 'in_progress', 'needs_review', 'human_required', 'manual')
-              OR (apply_status = 'excluded' AND apply_error = 'already_applied')"""
+        select(
+            job_state.c.url,
+            job_state.c.application_url,
+        )
+        .where(
+            or_(
+                job_state.c.applied_at.is_not(None),
+                job_state.c.apply_status.in_(
+                    (
+                        "applied",
+                        "in_progress",
+                        "needs_review",
+                        "human_required",
+                        "manual",
+                    ),
+                ),
+                and_(
+                    job_state.c.apply_status == "excluded",
+                    job_state.c.apply_error == "already_applied",
+                ),
+            ),
+        ),
     ):
         key = canonical_job_identity(url, apply_url)
 
         if key:
             protected.setdefault(key, set()).add(url)
 
-    def available(url, apply_url):
+    def available(
+        url: str | None,
+        apply_url: str | None,
+    ) -> bool:
         key = canonical_job_identity(url, apply_url)
 
         return not key or not (protected.get(key, set()) - {url})
 
-    conn.create_function(
+    conn.connection.driver_connection.create_function(
         "unique_application_candidate",
-        2, available,
+        2,
+        available,
         deterministic=True,
     )

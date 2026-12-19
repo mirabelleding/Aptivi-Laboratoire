@@ -2,9 +2,8 @@ import os
 from pathlib import Path
 
 import pytest
-
 from aptivi.runtime.config import paths as config_paths
-from aptivi.runtime.config.environment import initialize_environment
+from aptivi.runtime.config.environ import initialize_environment
 from aptivi.runtime.config.paths import ensure_dirs
 
 

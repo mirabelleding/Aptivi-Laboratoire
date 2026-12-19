@@ -1,5 +1,4 @@
 import pytest
-
 from aptivi.runtime.config import loaders as config_loaders
 from aptivi.vacancies import storage as database
 from aptivi.vacancies.storage.schema import (

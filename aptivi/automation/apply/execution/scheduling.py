@@ -1,16 +1,24 @@
 import os
-import sqlite3
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
+from sqlalchemy import Connection, and_, func, or_, select
+
+from aptivi.automation.integrations.recruitment_mail import (
+    register_employer_claim_predicate,
+)
+from aptivi.runtime.config import loaders as config_loaders
 from aptivi.runtime.config import settings as config_settings
-from aptivi.vacancies.storage.connection import get_connection
-
-
-def _load_blocked():
-    from aptivi.runtime.config.loaders import load_blocked_sites
-
-    return load_blocked_sites()
+from aptivi.vacancies.canonical import resolve_target
+from aptivi.vacancies.exclusions import prepare_work_queue
+from aptivi.vacancies.identity import register_identity_claim_predicate
+from aptivi.vacancies.storage._database import pipeline_connection
+from aptivi.vacancies.storage.repository import upsert_application
+from aptivi.vacancies.storage.schema import (
+    applications,
+    job_state,
+    jobs,
+)
 
 
 def acquire_job(
@@ -19,34 +27,52 @@ def acquire_job(
     worker_id: int = 0,
     dry_run: bool = False,
 ) -> dict | None:
-    """Atomically acquire the next eligible job from the application queue."""
-    ready_status = (
-        "apply_status IS NULL"
-        if dry_run
-        else "(apply_status IS NULL OR apply_status = 'dry_run')"
-    )
+    with pipeline_connection() as conn, conn.begin():
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        queue = prepare_work_queue(conn)
+        c = queue.c
 
-    conn = get_connection()
-
-    try:
-        conn.execute("BEGIN IMMEDIATE")
-        from aptivi.vacancies.canonical import resolve_target
-        from aptivi.vacancies.exclusions import prepare_work_queue
-        from aptivi.vacancies.identity import register_application_guard
-        prepare_work_queue(conn)
-        register_application_guard(conn)
-        from aptivi.automation.integrations.recruitment_mail import (
-            register_employer_guard,
-        )
-        register_employer_guard(
+        register_identity_claim_predicate(conn)
+        register_employer_claim_predicate(
             conn,
             enabled=(
                 os.getenv("APTIVI_GMAIL_ENABLED", "false").lower()
                 == "true"
             ),
         )
+        register_ats_claim_predicate(conn)
 
-        register_ats_guard(conn)
+        stmt = (
+            select(
+                c.job_id,
+                c.url,
+                c.title,
+                c.site,
+                c.employer,
+                c.application_url,
+                c.fit_score,
+                c.location,
+                c.full_description,
+                c.apply_status,
+                c.last_attempted_at,
+            )
+            .where(
+                c.applied_at.is_(None),
+                func.unique_application_candidate(
+                    c.url,
+                    c.application_url,
+                ),
+                func.unique_employer_candidate(
+                    c.url,
+                    c.application_url,
+                    c.site,
+                ),
+                func.available_ats_candidate(
+                    c.url,
+                    c.application_url,
+                ),
+            )
+        )
 
         if target_url:
             target = resolve_target(conn, target_url)
@@ -55,98 +81,79 @@ def acquire_job(
                 conn.rollback()
 
                 return None
-
-            row = conn.execute("""
-                SELECT url, title, site, employer, application_url,
-                       fit_score, location, full_description,
-                       apply_status, last_attempted_at
-                FROM eligible_jobs_work_queue
-                WHERE url = ?
-                  AND applied_at IS NULL
-                  AND unique_application_candidate(url, application_url)
-                  AND unique_employer_candidate(url, application_url, site)
-                  AND available_ats_candidate(url, application_url)
-                  AND (apply_status IS NULL OR apply_status IN ('failed', 'dry_run'))
-                LIMIT 1
-            """, (target,)).fetchone()
+            stmt = stmt.where(
+                c.url == target,
+                or_(
+                    c.apply_status.is_(None),
+                    c.apply_status.in_(("failed", "dry_run")),
+                ),
+            )
 
         else:
-            blocked_sites, blocked_patterns = _load_blocked()
-
+            blocked_sites, blocked_patterns = (
+                config_loaders.load_blocked_sites()
+            )
             retry_before = (
                 datetime.now(timezone.utc) - timedelta(minutes=30)
             ).isoformat()
+            ready_status = c.apply_status.is_(None)
 
-            params: list = [
-                retry_before,
-                config_settings.DEFAULTS["max_apply_attempts"],
-                min_score,
-            ]
-
-            site_clause = ""
+            if not dry_run:
+                ready_status = or_(
+                    ready_status,
+                    c.apply_status == "dry_run",
+                )
+            stmt = stmt.where(
+                or_(
+                    ready_status,
+                    and_(
+                        c.apply_status == "failed",
+                        or_(
+                            c.last_attempted_at.is_(None),
+                            c.last_attempted_at <= retry_before,
+                        ),
+                    ),
+                ),
+                c.apply_attempts
+                < config_settings.DEFAULTS["max_apply_attempts"],
+                c.fit_score >= min_score,
+            )
 
             if blocked_sites:
-                placeholders = ",".join("?" * len(blocked_sites))
-                site_clause = f"AND site NOT IN ({placeholders})"
-                params.extend(blocked_sites)
-
-            url_clauses = ""
-
-            if blocked_patterns:
-                url_clauses = " ".join(
-                    "AND url NOT LIKE ?" for _ in blocked_patterns
+                stmt = stmt.where(
+                    c.site.not_in(blocked_sites),
                 )
-                params.extend(blocked_patterns)
 
-            row = conn.execute(f"""
-                SELECT url, title, site, employer, application_url,
-                       fit_score, location, full_description,
-                       apply_status, last_attempted_at
-                FROM eligible_jobs_work_queue
-                WHERE applied_at IS NULL
-                  AND unique_application_candidate(url, application_url)
-                  AND unique_employer_candidate(url, application_url, site)
-                  AND available_ats_candidate(url, application_url)
-                  AND (
-                      {ready_status}
-                      OR (
-                          apply_status = 'failed'
-                          AND (
-                              last_attempted_at IS NULL
-                              OR last_attempted_at <= ?
-                          )
-                      )
-                  )
-                  AND (apply_attempts IS NULL OR apply_attempts < ?)
-                  AND fit_score >= ?
-                  {site_clause}
-                  {url_clauses}
-                ORDER BY RANDOM()
-                LIMIT 1
-            """, params).fetchone()
+            for pattern in blocked_patterns:
+                stmt = stmt.where(
+                    c.url.not_like(pattern),
+                )
+            stmt = stmt.order_by(
+                func.random(),
+            )
 
-        if not row:
+        row = conn.execute(
+            stmt.limit(1),
+        ).mappings().first()
+
+        if row is None:
             conn.rollback()
 
             return None
-
+        job = dict(row)
+        job_id = job.pop("job_id")
         now = datetime.now(timezone.utc).isoformat()
+        upsert_application(
+            conn,
+            job_id,
+            {
+                "apply_status": "in_progress",
+                "agent_id": f"worker-{worker_id}",
+                "last_attempted_at": now,
+            },
+        )
 
-        conn.execute("""
-            UPDATE jobs
-            SET apply_status = 'in_progress',
-                agent_id = ?,
-                last_attempted_at = ?
-            WHERE url = ?
-        """, (f"worker-{worker_id}", now, row["url"]))
-
-        conn.commit()
-
-        return dict(row)
-
-    except Exception:
-        conn.rollback()
-        raise
+        return job
 
 
 def mark_result(
@@ -156,52 +163,54 @@ def mark_result(
     duration_ms: int | None = None,
     task_id: str | None = None,
 ) -> None:
-    conn = get_connection()
-    now = datetime.now(timezone.utc).isoformat()
+    values = {
+        "apply_status": status,
+        "apply_error": (
+            None
+            if status in ("dry_run", "applied")
+            else error or "unknown"
+        ),
+        "agent_id": None,
+        "apply_duration_ms": duration_ms,
+        "apply_task_id": task_id,
+    }
 
-    if status == "dry_run":
-        conn.execute("""
-            UPDATE jobs SET apply_status = 'dry_run',
-                            apply_error = NULL,
-                            agent_id = NULL,
-                            apply_duration_ms = ?,
-                            apply_task_id = ?
-            WHERE url = ?
-        """, (duration_ms, task_id, url))
+    if status == "applied":
+        values["applied_at"] = datetime.now(timezone.utc).isoformat()
 
-    elif status == "applied":
-        conn.execute("""
-            UPDATE jobs SET apply_status = 'applied',
-                           applied_at = ?,
-                           apply_error = NULL,
-                           apply_attempts = COALESCE(apply_attempts, 0) + 1,
-                           agent_id = NULL,
-                           apply_duration_ms = ?,
-                           apply_task_id = ?
-            WHERE url = ?
-        """, (now, duration_ms, task_id, url))
+    with pipeline_connection() as conn, conn.begin():
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        job_id = conn.scalar(
+            select(jobs.c.job_id)
+            .where(jobs.c.url == url),
+        )
 
-    else:
-        conn.execute("""
-            UPDATE jobs SET apply_status = ?,
-                           apply_error = ?,
-                           apply_attempts = COALESCE(apply_attempts, 0) + 1,
-                           agent_id = NULL,
-                           apply_duration_ms = ?,
-                           apply_task_id = ?
-            WHERE url = ?
-        """, (status, error or "unknown", duration_ms, task_id, url))
-
-    conn.commit()
+        if job_id is not None:
+            upsert_application(
+                conn,
+                job_id,
+                values,
+                count_attempt=status != "dry_run",
+            )
 
 
 def release_lock(url: str) -> None:
-    conn = get_connection()
-    conn.execute("""
-        UPDATE jobs SET apply_status = NULL, agent_id = NULL
-        WHERE url = ? AND apply_status = 'in_progress'
-    """, (url,))
-    conn.commit()
+    with pipeline_connection() as conn, conn.begin():
+        conn.execute(
+            applications.update()
+            .where(
+                applications.c.job_id == (
+                    select(jobs.c.job_id)
+                    .where(jobs.c.url == url)
+                    .scalar_subquery()
+                ),
+                applications.c.apply_status == "in_progress",
+            )
+            .values(
+                apply_status=None,
+                agent_id=None,
+            ),
+        )
 
 
 def release_quota_job(
@@ -210,23 +219,33 @@ def release_quota_job(
     submission_uncertain: bool = False,
 ) -> None:
     """Release a claim without recording quota exhaustion as a job failure."""
-    conn = get_connection()
+    values = {"agent_id": None}
 
     if submission_uncertain:
-        conn.execute("""
-            UPDATE jobs SET apply_status = 'needs_review',
-                            apply_error = 'submission_uncertain',
-                            agent_id = NULL
-            WHERE url = ? AND apply_status = 'in_progress'
-        """, (job["url"],))
+        values.update(
+            apply_status="needs_review",
+            apply_error="submission_uncertain",
+        )
 
     else:
-        conn.execute("""
-            UPDATE jobs SET apply_status = ?, last_attempted_at = ?, agent_id = NULL
-            WHERE url = ? AND apply_status = 'in_progress'
-        """, (job.get("apply_status"), job.get("last_attempted_at"), job["url"]))
+        values.update(
+            apply_status=job.get("apply_status"),
+            last_attempted_at=job.get("last_attempted_at"),
+        )
 
-    conn.commit()
+    with pipeline_connection() as conn, conn.begin():
+        conn.execute(
+            applications.update()
+            .where(
+                applications.c.job_id == (
+                    select(jobs.c.job_id)
+                    .where(jobs.c.url == job["url"])
+                    .scalar_subquery()
+                ),
+                applications.c.apply_status == "in_progress",
+            )
+            .values(**values),
+        )
 
 
 _ATS_DOMAINS = {
@@ -269,15 +288,20 @@ def ats_provider(
     return "unknown"
 
 
-def register_ats_guard(conn: sqlite3.Connection) -> None:
-    """Register the provider claim predicate under BEGIN IMMEDIATE.
+def register_ats_claim_predicate(conn: Connection) -> None:
+    """
+    Register the provider claim predicate under BEGIN IMMEDIATE.
 
     All callers must claim their selected job in the same transaction.
     """
     active = {
         ats_provider(url, application_url)
         for url, application_url in conn.execute(
-            "SELECT url, application_url FROM jobs WHERE apply_status = 'in_progress'"
+            select(
+                job_state.c.url,
+                job_state.c.application_url,
+            )
+            .where(job_state.c.apply_status == "in_progress"),
         )
     }
 
@@ -287,8 +311,9 @@ def register_ats_guard(conn: sqlite3.Connection) -> None:
     ) -> bool:
         return ats_provider(url, application_url) not in active
 
-    conn.create_function(
+    conn.connection.driver_connection.create_function(
         "available_ats_candidate",
-        2, available,
+        2,
+        available,
         deterministic=True,
     )

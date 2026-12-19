@@ -3,7 +3,6 @@ import subprocess
 import sys
 
 import pytest
-
 from aptivi.automation.apply.prompt import builder as prompt
 from aptivi.runtime.config import loaders as config_loaders
 from aptivi.runtime.config import paths as config_paths

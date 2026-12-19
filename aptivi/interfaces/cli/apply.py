@@ -11,7 +11,7 @@ from aptivi.automation.ai.agents.backends import (
     codex_login_ok,
     get_agent_backend,
 )
-from aptivi.runtime.config.environment import (
+from aptivi.runtime.config.environ import (
     initialize_environment,
 )
 

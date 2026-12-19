@@ -1,11 +1,10 @@
 import pytest
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-
 from aptivi.vacancies.storage._database import (
     open_pipeline_database,
 )
 from aptivi.vacancies.storage.schema import jobs, scores
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 
 def test_pipeline_database_connection(tmp_path):

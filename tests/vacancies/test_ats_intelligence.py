@@ -1,8 +1,6 @@
 from datetime import datetime, timezone
 
 import pytest
-from sqlalchemy import select
-
 from aptivi.vacancies.discovery.ats.lifecycle import (
     fresh_enough,
     reconcile_snapshot,
@@ -18,6 +16,7 @@ from aptivi.vacancies.storage.schema import (
     jobs,
     scores,
 )
+from sqlalchemy import select
 
 
 def test_country_aware_remote():

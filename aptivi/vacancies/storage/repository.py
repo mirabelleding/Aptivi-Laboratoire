@@ -21,6 +21,35 @@ from aptivi.vacancies.storage.schema import (
 )
 
 
+def upsert_application(
+    conn: Connection,
+    job_id: int,
+    values: dict,
+    *,
+    count_attempt: bool = False,
+) -> None:
+    """Persist application state without overwriting unrelated fields."""
+    initial = dict(values)
+    updates = dict(values)
+
+    if count_attempt:
+        initial["apply_attempts"] = 1
+        updates["apply_attempts"] = (
+            applications.c.apply_attempts + 1
+        )
+    conn.execute(
+        insert(applications)
+        .values(
+            job_id=job_id,
+            **initial,
+        )
+        .on_conflict_do_update(
+            index_elements=[applications.c.job_id],
+            set_=updates,
+        ),
+    )
+
+
 def get_stats(
     conn: Connection,
     *,

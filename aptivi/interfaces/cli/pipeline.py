@@ -5,7 +5,7 @@ from typing import Optional
 import typer
 from rich import get_console
 
-from aptivi.runtime.config.environment import load_env
+from aptivi.runtime.config.environ import load_env
 
 console = get_console()
 

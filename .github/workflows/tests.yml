@@ -48,12 +48,5 @@ jobs:
         run: uv run --no-sync playwright install --with-deps --only-shell chromium
 
       - name: Run tests
-        run: |  # refactoring, ignoring affected module
-          uv run --no-sync pytest tests/ -v \
-            --ignore=tests/execution/test_apply_queue_and_diagnostics.py \
-            --ignore=tests/execution/test_ats_scheduling.py \
-            --ignore=tests/execution/test_apply_lifecycle.py \
-            --ignore=tests/integrations/test_simplify_prompt.py \
-            --ignore=tests/vacancies/test_discovery_rate_limits.py \
-            --ignore=tests/vacancies/test_discovery_hardening.py \
-            --ignore=tests/vacancies/test_employer_exclusions.py
+        run: |
+          uv run --no-sync pytest tests/ -v

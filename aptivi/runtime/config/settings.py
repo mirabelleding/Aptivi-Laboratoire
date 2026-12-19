@@ -1,7 +1,7 @@
 import os
 import re
 
-from aptivi.runtime.config.environment import load_env
+from aptivi.runtime.config.environ import load_env
 
 
 def _size_setting(name: str, default: str, separator: str) -> str:

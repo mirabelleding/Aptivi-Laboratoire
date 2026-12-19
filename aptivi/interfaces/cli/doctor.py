@@ -15,7 +15,7 @@ def doctor(
     """Check your setup and diagnose missing requirements."""
     import shutil
 
-    from aptivi.runtime.config.environment import load_env
+    from aptivi.runtime.config.environ import load_env
     from aptivi.runtime.config.paths import (
         PROFILE_PATH,
         RESUME_PATH,

@@ -1,5 +1,3 @@
-import sqlite3
-
 import pytest
 from aptivi.automation.apply.execution import scheduling
 from aptivi.runtime.config import loaders as config_loaders
@@ -7,10 +5,17 @@ from aptivi.vacancies.exclusions import (
     EmployerExclusions,
     normalize_employer,
     prepare_work_queue,
+    remember_employer,
     structured_employer,
 )
+from aptivi.vacancies.storage._database import pipeline_connection
 from aptivi.vacancies.storage.repository import get_jobs_by_stage, store_jobs
-from aptivi.vacancies.storage.schema import init_db
+from aptivi.vacancies.storage.schema import (
+    applications,
+    canonical_vacancies,
+    jobs,
+)
+from sqlalchemy import func, select
 
 
 def test_employer_matching():
@@ -34,9 +39,11 @@ def test_structured_employer():
             ],
         },
     ]) == "Acme"
+
     assert structured_employer([
         {"@type": "Organization", "name": "Acme"},
     ]) is None
+
     assert structured_employer([
         {"@type": "JobPosting", "hiringOrganization": {"name": "A"}},
         {"@type": "JobPosting", "hiringOrganization": {"name": "B"}},
@@ -44,87 +51,125 @@ def test_structured_employer():
 
 
 @pytest.fixture
-def excluded_db(tmp_path, monkeypatch):
+def excluded_search(pipeline_db, monkeypatch):
     search = {"exclude_employers": ["Acme"]}
-    monkeypatch.setattr(config_loaders, "load_search_config", lambda: search)
-    conn = init_db(tmp_path / "jobs.db")
-    yield conn, search
-    conn.close()
+    monkeypatch.setattr(
+        config_loaders,
+        "load_search_config",
+        lambda: search,
+    )
+
+    return search
 
 
-def test_discovery_and_reversible_queues(excluded_db):
-    conn, search = excluded_db
-    assert store_jobs(
-        conn,
-        [
-            {"url": "https://example.com/1", "employer": "Acme Ltd"},
-            {"url": "https://example.com/2", "employer": "Other"},
-            {"url": "https://example.com/3"},
-        ],
-        "board", "css_selectors",
-    ) == (2, 0)
-    conn.execute(
-        'INSERT INTO jobs (url, employer, full_description, fit_score) VALUES (?, ?, ?, '
-        '?)',
-        ("https://example.com/legacy", "Acme", "description", 9),
+def test_discovery_and_reversible_queues(excluded_search, seed_job):
+    with pipeline_connection() as conn, conn.begin():
+        assert store_jobs(
+            conn,
+            [
+                {
+                    "url": "https://example.com/1",
+                    "employer": "Acme Ltd",
+                },
+                {
+                    "url": "https://example.com/2",
+                    "employer": "Other",
+                },
+                {"url": "https://example.com/3"},
+            ],
+            "board",
+            "css_selectors",
+        ) == (2, 0)
+
+    seed_job(
+        "https://example.com/legacy",
+        employer="Acme",
+        score=9,
     )
-    conn.commit()
-    assert (
-        conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
-        == 3
-    )
-    prepare_work_queue(conn)
-    assert conn.execute(
-        "SELECT COUNT(*) FROM eligible_jobs_work_queue",
-    ).fetchone()[0] == 2
-    assert (
-        get_jobs_by_stage(conn, "pending_apply", min_score=7)
-        == []
-    )
-    search["exclude_employers"] = []
-    prepare_work_queue(conn)
-    assert conn.execute(
-        "SELECT COUNT(*) FROM eligible_jobs_work_queue",
-    ).fetchone()[0] == 3
-    assert (
-        len(get_jobs_by_stage(conn, "pending_apply", min_score=7))
-        == 1
-    )
+
+    with pipeline_connection() as conn, conn.begin():
+        assert conn.scalar(
+            select(
+                func.count()
+            )
+            .select_from(jobs),
+        ) == 3
+
+        queue = prepare_work_queue(conn)
+        assert conn.scalar(
+            select(
+                func.count()
+            )
+            .select_from(queue),
+        ) == 2
+
+        assert get_jobs_by_stage(
+            conn,
+            "pending_apply",
+            min_score=7,
+        ) == []
+
+        excluded_search["exclude_employers"] = []
+        queue = prepare_work_queue(conn)
+        assert conn.scalar(
+            select(
+                func.count()
+            )
+            .select_from(queue),
+        ) == 3
+
+        assert len(
+            get_jobs_by_stage(
+                conn,
+                "pending_apply",
+                min_score=7,
+            )
+        ) == 1
 
 
 def test_alias_exclusion_and_targeted_application(
-    excluded_db,
-    monkeypatch,
+    excluded_search,
+    seed_job,
 ):
-    conn, search = excluded_db
     url = "https://boards.greenhouse.io/example/jobs/123"
     alias = "https://job-boards.greenhouse.io/example/jobs/123"
-    conn.executemany(
-        'INSERT INTO jobs (url, employer, site, fit_score, full_description) VALUES (?, '
-        "?, 'board', 9, 'description')",
-        [(url, None), (alias, "Acme Inc.")],
-    )
-    conn.commit()
-    prepare_work_queue(conn)
-    assert (
-        conn.execute("SELECT COUNT(*) FROM jobs_work_queue").fetchone()[0]
-        == 1
-    )
-    assert conn.execute(
-        "SELECT COUNT(*) FROM eligible_jobs_work_queue",
-    ).fetchone()[0] == 0
-    monkeypatch.setattr(scheduling, "get_connection", lambda: conn)
+    seed_job(url, score=9)
+    seed_job(alias, employer="Acme Inc.", score=9)
+
+    with pipeline_connection() as conn, conn.begin():
+        queue = prepare_work_queue(conn)
+        assert conn.scalar(
+            select(
+                func.count()
+            )
+            .select_from(canonical_vacancies),
+        ) == 1
+
+        assert conn.scalar(
+            select(
+                func.count()
+            )
+            .select_from(queue),
+        ) == 0
+
     assert scheduling.acquire_job(target_url=url) is None
     assert scheduling.acquire_job() is None
-    assert conn.execute(
-        "SELECT COUNT(*) FROM jobs WHERE apply_status IS NOT NULL",
-    ).fetchone()[0] == 0
-    search["exclude_employers"] = []
+
+    with pipeline_connection() as conn:
+        assert conn.scalar(
+            select(
+                func.count()
+            )
+            .select_from(applications),
+        ) == 0
+
+    excluded_search["exclude_employers"] = []
     assert scheduling.acquire_job(target_url=url) is not None
 
 
 def test_skips_excluded_ats_boards_before_network():
     from aptivi.vacancies.discovery.ats.crawler import run_ats_crawl
+
     def unexpected(*args):
         pytest.fail("An excluded board should not be fetched")
     result = run_ats_crawl(
@@ -140,6 +185,7 @@ def test_skips_excluded_ats_boards_before_network():
 
 def test_skips_excluded_workday_employers_before_network(monkeypatch):
     from aptivi.vacancies.discovery import workday
+
     def unexpected(*args, **kwargs):
         pytest.fail("An excluded employer should not be fetched")
     monkeypatch.setattr(workday, "_process_one", unexpected)
@@ -151,24 +197,26 @@ def test_skips_excluded_workday_employers_before_network(monkeypatch):
     assert result["attempted"] == 0
 
 
-def test_backfill_old_corporate_rows(tmp_path):
-    path = tmp_path / "legacy.db"
-    conn = sqlite3.connect(path)
-    conn.execute(
-        "CREATE TABLE jobs (url TEXT PRIMARY KEY, site TEXT, strategy TEXT)",
+def test_employer_backfill_preserves_application_state(
+    seed_job,
+    read_job,
+):
+    url = "https://example.com/corporate"
+    seed_job(
+        url,
+        application={
+            "apply_status": "failed",
+            "apply_attempts": 2,
+        },
     )
-    conn.executemany(
-        "INSERT INTO jobs VALUES (?, ?, ?)",
-        [
-            ("https://example.com/corporate", "Acme", "workday_api"),
-            ("https://example.com/board", "linkedin", "jobspy"),
-        ],
-    )
-    conn.commit()
-    conn.close()
-    conn = init_db(path)
-    assert dict(conn.execute("SELECT site, employer FROM jobs")) == {
-        "Acme": "Acme",
-        "linkedin": None,
-    }
-    conn.close()
+    other = "https://example.com/board"
+    seed_job(other)
+
+    with pipeline_connection() as conn, conn.begin():
+        remember_employer(conn, url, "Acme")
+
+    state = read_job(url)
+    assert state["employer"] == "Acme"
+    assert state["apply_status"] == "failed"
+    assert state["apply_attempts"] == 2
+    assert read_job(other)["employer"] is None

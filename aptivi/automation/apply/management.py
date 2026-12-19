@@ -3,6 +3,8 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from sqlalchemy import select
+
 from aptivi.automation.ai.agents.mcp import _make_mcp_config
 from aptivi.automation.apply.execution.scheduling import (
     acquire_job,
@@ -17,18 +19,19 @@ from aptivi.runtime.infrastructure.security import (
     private_write_text,
     redact_secrets,
 )
-from aptivi.vacancies.storage.connection import get_connection
+from aptivi.vacancies.storage._database import pipeline_connection
+from aptivi.vacancies.storage.repository import upsert_application
+from aptivi.vacancies.storage.schema import applications, jobs
 
 
 def gen_prompt(
     target_url: str,
     min_score: int = 7,
-    model: str = "sonnet",
     worker_id: int = 0,
-    agent: str | None = None,
     dry_run: bool = False,
 ) -> Path | None:
-    """Generate a prompt file and print the agent CLI command for manual debugging.
+    """
+    Generate a prompt file and print the agent CLI command for manual debugging.
 
     Returns:
         Path to the generated prompt file, or None if no job found.
@@ -45,6 +48,7 @@ def gen_prompt(
 
     try:
         profile = config_loaders.load_profile()
+
         diagnostic_profile = {
             **profile,
             "portal_credentials": {
@@ -64,9 +68,19 @@ def gen_prompt(
         release_quota_job(job)
 
     config_paths.ensure_dirs()
-    site_slug = re.sub(r"[^\w-]+", "_", job.get("site") or "unknown")[:20]
-    title_slug = re.sub(r"[^\w-]+", "_", job["title"])[:30]
+
+    site_slug = re.sub(
+        r"[^\w-]+", "_",
+        job.get("site") or "unknown"
+    )[:20]
+
+    title_slug = re.sub(
+        r"[^\w-]+", "_",
+        job["title"]
+    )[:30]
+
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+
     prompt_file = (
         config_paths.LOG_DIR
         / f"prompt_{stamp}_{site_slug}_{title_slug}.txt"
@@ -74,8 +88,13 @@ def gen_prompt(
     private_write_text(prompt_file, prompt)
 
     port = BASE_CDP_PORT + worker_id
+
     mcp_path = config_paths.APP_DIR / f".mcp-apply-{worker_id}.json"
-    private_write_text(mcp_path, json.dumps(_make_mcp_config(port)))
+
+    private_write_text(
+        mcp_path,
+        json.dumps(_make_mcp_config(port))
+    )
 
     return prompt_file
 
@@ -85,47 +104,49 @@ def mark_job(
     status: str,
     reason: str | None = None,
 ) -> None:
-    """Manually mark a job's apply status in the database.
+    """
+    Manually mark a job's apply status in the database.
 
     Args:
         url: Job URL to mark.
         status: Either 'applied' or 'failed'.
         reason: Failure reason (only for status='failed').
     """
-    conn = get_connection()
-    now = datetime.now(timezone.utc).isoformat()
+    values = {
+        "apply_status": status,
+        "apply_error": (
+            None if status == "applied" else reason or "manual"
+        ),
+        "agent_id": None,
+    }
 
     if status == "applied":
-        conn.execute("""
-            UPDATE jobs SET apply_status = 'applied', applied_at = ?,
-                           apply_error = NULL, agent_id = NULL
-            WHERE url = ?
-        """, (now, url))
+        values["applied_at"] = datetime.now(timezone.utc).isoformat()
 
-    else:
-        conn.execute("""
-            UPDATE jobs SET apply_status = ?,
-                        apply_error = ?,
-                        agent_id = NULL
-            WHERE url = ?
-        """, (status, reason or "manual", url))
-    conn.commit()
+    with pipeline_connection() as conn, conn.begin():
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+
+        job_id = conn.scalar(
+            select(jobs.c.job_id)
+            .where(jobs.c.url == url),
+        )
+
+        if job_id is not None:
+            upsert_application(conn, job_id, values)
 
 
 def reset_failed() -> int:
-    """Reset all failed jobs so they can be retried.
+    """Reset all failed jobs so they can be retried."""
+    with pipeline_connection() as conn, conn.begin():
+        result = conn.execute(
+            applications.update()
+            .where(applications.c.apply_status == "failed")
+            .values(
+                apply_status=None,
+                apply_error=None,
+                apply_attempts=0,
+                agent_id=None,
+            ),
+        )
 
-    Returns:
-        Number of jobs reset.
-    """
-    conn = get_connection()
-    cursor = conn.execute("""
-        UPDATE jobs SET apply_status = NULL,
-                    apply_error = NULL,
-                    apply_attempts = 0,
-                    agent_id = NULL
-        WHERE apply_status = 'failed'
-    """)
-    conn.commit()
-
-    return cursor.rowcount
+        return result.rowcount

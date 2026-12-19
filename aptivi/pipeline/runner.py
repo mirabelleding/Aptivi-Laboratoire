@@ -16,7 +16,7 @@ from aptivi.pipeline.stages import (
     STAGE_ORDER,
     _resolve_stages,
 )
-from aptivi.runtime.config.environment import (
+from aptivi.runtime.config.environ import (
     initialize_environment,
 )
 from aptivi.vacancies.storage._database import pipeline_connection

@@ -1,6 +1,6 @@
 import shutil
 
-from aptivi.runtime.config import environment as config_environment
+from aptivi.runtime.config import environ as config_environment
 from aptivi.runtime.config import selection as config_selection
 from aptivi.runtime.infrastructure import browser as runtime_browser
 

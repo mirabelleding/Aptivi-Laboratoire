@@ -6,7 +6,7 @@ from rich.columns import Columns
 from rich.table import Table
 
 from aptivi.interfaces.ui.statistics import _render_score_distribution
-from aptivi.runtime.config.environment import (
+from aptivi.runtime.config.environ import (
     initialize_environment,
 )
 

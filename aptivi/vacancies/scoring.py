@@ -246,24 +246,25 @@ def run_scoring(
     """
     resume_text = load_resume_text()
     scoring = load_scoring_config()
-    with pipeline_connection() as conn, conn.begin():
-        if rescore:
-            queue = prepare_work_queue(conn)
-            jobs = [
-                dict(row) for row in conn.execute(
-                    select(queue)
-                    .where(
-                        queue.c.full_description.is_not(None)
-                    ),
-                ).mappings()
-                if (
-                    attempted is None
-                    or row["url"] not in attempted
-                )
-            ]
+    with pipeline_connection() as conn:
+        with conn.begin():
+            if rescore:
+                queue = prepare_work_queue(conn)
+                jobs = [
+                    dict(row) for row in conn.execute(
+                        select(queue)
+                        .where(
+                            queue.c.full_description.is_not(None)
+                        ),
+                    ).mappings()
+                    if (
+                        attempted is None
+                        or row["url"] not in attempted
+                    )
+                ]
 
-        else:
-            jobs = pending_score_jobs(conn, attempted)
+            else:
+                jobs = pending_score_jobs(conn, attempted)
 
         if limit > 0:
             jobs = jobs[:limit]

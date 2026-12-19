@@ -8,7 +8,7 @@ from rich.logging import RichHandler
 
 from aptivi import __version__
 from aptivi.automation.learning.memory import read_open_issues
-from aptivi.runtime.config import environment as config_environment
+from aptivi.runtime.config import environ as config_environment
 
 console = get_console()
 

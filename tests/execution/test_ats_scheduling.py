@@ -1,10 +1,10 @@
-import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from aptivi.automation.apply.execution.scheduling import (
+    acquire_job,
     ats_provider,
-    register_ats_guard,
+    mark_result,
 )
 
 
@@ -43,71 +43,49 @@ def test_provider(url, application_url, expected):
     assert ats_provider(url, application_url) == expected
 
 
-def _connect(path):
-    return sqlite3.connect(path, timeout=5)
+def test_atomic_capacity_and_release(seed_job):
+    urls = [
+        "https://boards.greenhouse.io/a/jobs/1",
+        "https://boards.eu.greenhouse.io/b/jobs/2",
+        "https://jobs.lever.co/c/3",
+        "https://jobs.eu.lever.co/d/4",
+        "https://jobs.ashbyhq.com/e/5",
+        "https://jobs.example.com/f",
+        "https://careers.example.org/g",
+    ]
 
+    for url in urls:
+        seed_job(url)
 
-def _claim(path):
-    with _connect(path) as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        register_ats_guard(conn)
-        row = conn.execute("""
-            SELECT url FROM jobs
-            WHERE apply_status IS NULL
-              AND available_ats_candidate(url, application_url)
-            ORDER BY RANDOM()
-            LIMIT 1
-        """).fetchone()
-
-        if row:
-            conn.execute(
-                "UPDATE jobs SET apply_status = 'in_progress' WHERE url = ?",
-                row,
-            )
-
-            return row[0]
-
-        return None
-
-
-def test_atomic_capacity_and_release(tmp_path):
-    path = tmp_path / "jobs.db"
-    with _connect(path) as conn:
-        conn.execute(
-            'CREATE TABLE jobs (url TEXT PRIMARY KEY, application_url TEXT, apply_status '
-            'TEXT)',
-        )
-        conn.executemany("INSERT INTO jobs VALUES (?, NULL, NULL)", [
-            ("https://boards.greenhouse.io/a/jobs/1",),
-            ("https://boards.eu.greenhouse.io/b/jobs/2",),
-            ("https://jobs.lever.co/c/3",),
-            ("https://jobs.eu.lever.co/d/4",),
-            ("https://jobs.ashbyhq.com/e/5",),
-            ("https://jobs.example.com/f",),
-            ("https://careers.example.org/g",),
-        ])
+    def claim(worker_id):
+        return acquire_job(worker_id=worker_id)
 
     with ThreadPoolExecutor(max_workers=7) as executor:
-        claimed = list(executor.map(_claim, [path] * 7))
+        claimed = list(
+            executor.map(claim, range(7)),
+        )
 
-    providers = [ats_provider(url) for url in claimed if url]
+    providers = [
+        ats_provider(job["url"])
+        for job in claimed
+        if job is not None
+    ]
     assert sorted(providers) == [
-        "ashby", "greenhouse", "lever",
+        "ashby",
+        "greenhouse",
+        "lever",
         "unknown",
     ]
-    assert _claim(path) is None
+    assert acquire_job() is None
 
-    with _connect(path) as conn:
-        active_greenhouse = next(
-            url
-            for url in claimed
-            if url and ats_provider(url) == "greenhouse"
-        )
-        conn.execute(
-            "UPDATE jobs SET apply_status = 'human_required' WHERE url = ?",
-            (active_greenhouse,),
-        )
+    active_greenhouse = next(
+        job["url"]
+        for job in claimed
+        if job and ats_provider(job["url"]) == "greenhouse"
+    )
+    mark_result(active_greenhouse, "human_required")
+    next_job = acquire_job()
 
-    next_url = _claim(path)
-    assert next_url != active_greenhouse
-    assert ats_provider(next_url) == "greenhouse"
+    assert next_job is not None
+    assert next_job["url"] != active_greenhouse
+    assert ats_provider(next_job["url"]) == "greenhouse"

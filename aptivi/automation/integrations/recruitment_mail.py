@@ -6,7 +6,10 @@ import time
 from email.utils import getaddresses
 from urllib.parse import urlsplit
 
+from sqlalchemy import Connection, select
+
 from aptivi.vacancies.identity import canonical_job_identity
+from aptivi.vacancies.storage.schema import job_state
 
 _AGGREGATORS = {
     "indeed.com",
@@ -19,10 +22,22 @@ _AGGREGATORS = {
     "jobbank.gc.ca",
     "careerjet.ca",
 }
+
 _VERIFICATION = re.compile(
-    r"\b(?:verif(?:y|ication)|confirm(?:ation)?|security code|one.time code|passcode)\b",
-    re.I,
+    r"""
+    \b
+    (?:
+        verif(?:y|ication)
+        | confirm(?:ation)?
+        | security\ code
+        | one.time\ code
+        | passcode
+    )
+    \b
+    """,
+    re.IGNORECASE | re.VERBOSE,
 )
+
 _ATS_DOMAINS = {
     "greenhouse": (
         "greenhouse.io", "greenhouse.com",
@@ -53,12 +68,15 @@ def _domain_matches(host: str, domain: str) -> bool:
     return host == domain or host.endswith("." + domain)
 
 
-def employer_scope(
+def resolve_employer_scope(
     url: str | None,
     application_url: str | None,
     site: str | None = None,
 ) -> dict | None:
-    """Use the recognized ATS tenant, or a non-aggregator direct host."""
+    """
+    Identify an employer-specific application scope from an ATS tenant
+    or a direct career-site hostname.
+    """
     identity = canonical_job_identity(url, application_url)
 
     if identity:
@@ -111,44 +129,62 @@ def employer_scope(
     }
 
 
-def register_employer_guard(conn, *, enabled: bool) -> None:
-    """Register the claim predicate inside the caller's BEGIN IMMEDIATE transaction."""
+def register_employer_claim_predicate(
+    conn: Connection,
+    *,
+    enabled: bool,
+) -> None:
     active = set()
 
     if enabled:
         for url, apply_url, site in conn.execute(
-            'SELECT url, application_url, site FROM jobs WHERE apply_status = '
-            "'in_progress'"
+            select(
+                job_state.c.url,
+                job_state.c.application_url,
+                job_state.c.site,
+            )
+            .where(job_state.c.apply_status == "in_progress"),
         ):
-            scope = employer_scope(url, apply_url, site)
+            scope = resolve_employer_scope(url, apply_url, site)
 
             if scope:
                 active.add(scope["key"])
 
-    def available(url, apply_url, site):
+    def available(
+        url: str | None,
+        apply_url: str | None,
+        site: str | None,
+    ) -> bool:
         if not enabled:
             return True
-        scope = employer_scope(url, apply_url, site)
+        scope = resolve_employer_scope(url, apply_url, site)
 
         return not scope or scope["key"] not in active
 
-    conn.create_function(
+    conn.connection.driver_connection.create_function(
         "unique_employer_candidate",
-        3, available,
+        3,
+        available,
         deterministic=True,
     )
 
 
 def build_mail_context(job: dict) -> str:
-    """Bind the MCP child to this application; it accepts no agent search input."""
-    scope = employer_scope(
+    """
+    Scope the MCP subprocess to the current application without accepting
+    agent-supplied search parameters.
+    """
+    scope = resolve_employer_scope(
         job.get("url"),
         job.get("application_url"),
         job.get("site"),
     )
 
     return (
-        json.dumps({"scope": scope, "started_at": time.time()})
+        json.dumps(
+            {"scope": scope,
+             "started_at": time.time()}
+        )
         if scope
         else ""
     )
@@ -176,8 +212,6 @@ def classify_metadata(
     started_at: float,
     now: float,
 ) -> str:
-    """Return only a delivery classification; headers are never returned to the agent."""
-
     try:
         received = int(message["internalDate"]) / 1000
 
@@ -189,14 +223,18 @@ def classify_metadata(
 
     if {"SENT", "TRASH", "DRAFT"} & set(message.get("labelIds", [])):
         return "ignored"
+
     headers = {
         h["name"].casefold(): h["value"]
-        for h in message.get("payload", {}).get("headers", [])
+        for h in message.get(
+            "payload", {}
+        ).get("headers", [])
     }
     subject = headers.get("subject", "")
 
     if not _VERIFICATION.search(subject):
         return "ignored"
+
     recipients = getaddresses([
         headers.get("to", ""),
         headers.get("delivered-to", ""),
@@ -207,10 +245,12 @@ def classify_metadata(
         for _, address in recipients
     }:
         return "ignored"
+
     senders = getaddresses([headers.get("from", "")])
 
     if len(senders) != 1 or "@" not in senders[0][1]:
         return "ignored"
+
     display, address = senders[0]
     sender_host = address.rsplit("@", 1)[1].casefold()
 
@@ -220,6 +260,7 @@ def classify_metadata(
             if _domain_matches(scope["host"], sender_host)
             else "ignored"
         )
+
     tenant = scope["tenant"]
     provider_sender = any(
         _domain_matches(sender_host, d)
@@ -229,10 +270,12 @@ def classify_metadata(
 
     if (
         tenant_sender
-        or (provider_sender and _tenant_matches(
+        or (
+            provider_sender and _tenant_matches(
             f"{display} {subject}",
             tenant,
-        ))
+            )
+        )
     ):
         return "match"
 
@@ -250,7 +293,6 @@ def scan_mailbox(
     *,
     now: float | None = None,
 ) -> dict:
-    """Read a bounded list of recent message metadata, never message contents."""
     now = time.time() if now is None else now
 
     if not 0 <= now - started_at <= 600:
@@ -259,12 +301,27 @@ def scan_mailbox(
             "matching_messages": 0,
         }
     messages = service.users().messages()
-    result = messages.list(
-        userId="me",
-        q=f"after:{int(started_at)} {{subject:verify subject:verification subject:confirm subject:confirmation subject:code}} -in:trash",
-        includeSpamTrash=True,
-        maxResults=50,
-    ).execute()
+    query = (
+        f"after:{int(started_at)} "
+        "{"
+        "subject:verify "
+        "subject:verification "
+        "subject:confirm "
+        "subject:confirmation "
+        "subject:code"
+        "} -in:trash"
+    )
+
+    result = (
+        messages
+        .list(
+            userId="me",
+            q=query,
+            includeSpamTrash=True,
+            maxResults=50,
+        )
+        .execute()
+    )
     matched = ambiguous = 0
 
     for item in result.get("messages", []):
@@ -274,6 +331,7 @@ def scan_mailbox(
             format="metadata",
             metadataHeaders=["From", "To", "Delivered-To", "Subject"],
         ).execute()
+
         classification = classify_metadata(
             message, scope, mailbox,
             started_at, now,
@@ -299,8 +357,6 @@ def poll_mailbox(
     mailbox: str,
     started_at: float,
 ) -> dict:
-    """Poll at most four times; individual Gmail HTTP calls have their own timeout."""
-
     for attempt in range(4):
         result = scan_mailbox(service, scope, mailbox, started_at)
 

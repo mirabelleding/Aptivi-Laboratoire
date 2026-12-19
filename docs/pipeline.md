@@ -11,19 +11,24 @@ Aptivi separates vacancy discovery and application preparation from autonomous a
 
 Discovery, enrichment, and scoring can be executed independently or combined into an integrated preparation workflow. Application execution is a separate command. Document generation is outside the pipeline's scope.
 
-### Preparation persistence
+### Pipeline persistence
 
-Preparation uses SQLAlchemy Core against `db/pipeline.db`. Source records,
-enrichment results, and assessments are stored in `jobs`, `enrichment`, and
-`scores`, respectively, linked by `job_id`. The `job_state` projection joins
-stage data for reads, and the canonical work queue determines processing
-eligibility.
+The pipeline uses SQLAlchemy Core against `db/pipeline.db`. Source records,
+enrichment results, assessments, and application state are stored in `jobs`,
+`enrichment`, `scores`, and `applications`, respectively, linked by `job_id`.
+The `job_state` projection joins stage data for reads, and the canonical work
+queue determines processing eligibility.
 
 Discovery batches commit source and detail records together. ATS snapshots
 reconcile availability, enrichment, and board health in one immediate
 transaction. Enrichment commits classified outcomes individually, while
 scoring commits only successful evaluations. Queue-refresh transactions are
 completed before browser or LLM operations.
+
+Application claims and results create or update the corresponding application
+row. Claim selection and persistence share an immediate transaction. A claim,
+dry run, quota release, or manual result does not increment the attempt
+counter; other recorded execution results increment it atomically.
 SQLite 3.35 or later is required for statements using `RETURNING`.
 
 ### 1. Discover

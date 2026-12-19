@@ -2,8 +2,6 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select
-
 from aptivi.pipeline import runner
 from aptivi.runtime.config import loaders
 from aptivi.vacancies import scoring
@@ -19,6 +17,7 @@ from aptivi.vacancies.storage.schema import (
     jobs,
     scores,
 )
+from sqlalchemy import select
 
 
 @pytest.fixture
@@ -61,7 +60,6 @@ def test_workday_enrichment_recovery(database):
 def test_jobspy_stores_stage_rows(database):
     pytest.importorskip("jobspy")
     import pandas as pd
-
     from aptivi.vacancies.discovery.jobspy import store_jobspy_results
 
     records = pd.DataFrame([{

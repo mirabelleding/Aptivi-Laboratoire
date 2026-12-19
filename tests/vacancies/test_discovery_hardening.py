@@ -2,7 +2,6 @@ import logging
 from types import SimpleNamespace
 
 import pytest
-
 from aptivi.runtime.config import loaders as config_loaders
 from aptivi.runtime.infrastructure import rate_limit as limits
 from aptivi.vacancies.storage._database import pipeline_connection
@@ -135,7 +134,6 @@ def test_jobspy_one_limited_board_does_not_discard_other_board(
 ):
     pytest.importorskip("jobspy")
     import pandas as pd
-
     from aptivi.vacancies.discovery import jobspy
     calls = []
     def scrape(**kwargs):
