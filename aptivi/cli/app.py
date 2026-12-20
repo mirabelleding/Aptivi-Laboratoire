@@ -7,6 +7,10 @@ from rich import get_console
 from rich.logging import RichHandler
 
 from aptivi import __version__
+from aptivi.cli.apply import apply
+from aptivi.cli.doctor import doctor
+from aptivi.cli.pipeline import run
+from aptivi.cli.status import dashboard, status
 from aptivi.config import environ as config_environment
 from aptivi.memory.store import read_open_issues
 
@@ -55,7 +59,7 @@ def _resolve_callback(value: bool) -> None:
 
 
 @app.callback()
-def main(
+def root_options(
     version: bool = typer.Option(
         False,
         "--version",
@@ -89,14 +93,9 @@ def init() -> None:
     run_wizard()
 
 
-from aptivi.cli.apply import apply
-from aptivi.cli.doctor import doctor
-from aptivi.cli.pipeline import run
-from aptivi.cli.status import dashboard, status
-
-app.command()(init)
-app.command()(run)
-app.command()(apply)
-app.command()(status)
-app.command()(dashboard)
-app.command()(doctor)
+for command in (
+    init, run, apply,
+    status, dashboard,
+    doctor,
+):
+    app.command()(command)

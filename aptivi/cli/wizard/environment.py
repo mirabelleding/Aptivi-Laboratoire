@@ -175,11 +175,11 @@ def _setup_auto_apply() -> None:
 
     default_agent = (
         os.environ.get("APTIVI_AGENT")
-        or ((
+        or (
             "claude"
             if "claude" in agent_choices
             else agent_choices[0]
-        ))
+        )
     )
 
     if default_agent not in agent_choices:

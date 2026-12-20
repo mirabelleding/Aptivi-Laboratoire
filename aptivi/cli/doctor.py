@@ -173,7 +173,6 @@ def doctor(
 
     # jobspy (discovery dep installed separately)
     try:
-        import jobspy  # noqa: F401
         results.append(
             (
                 "python-jobspy",

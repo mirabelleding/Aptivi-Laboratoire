@@ -257,27 +257,24 @@ def apply(
     from aptivi.execution.runner import main as apply_main
 
     if backend.name == "codex":
-        ok, detail = codex_login_status()
+        authenticated, login_detail = codex_login_status()
 
-        if not ok:
+        if not authenticated:
             console.print(
-                f"[yellow]Codex login status:[/yellow] {detail}",
+                f"[yellow]Codex login status:[/yellow] {login_detail}",
             )
 
-    console.print("\n[bold blue]Launching Auto-Apply[/bold blue]")
     console.print(
-        f"  Limit:    {'unlimited' if limit is None else limit}",
+        "\n[bold blue]Launching Auto-Apply[/bold blue]",
+        f"  Limit:     {'unlimited' if limit is None else limit}",
+        f"  Workers:   {workers}",
+        f"  Backend:   {backend.name}",
+        f"  Mode:      {'continuous' if continuous else 'batch'}",
+        f"  Headless:  {headless}",
+        f"  Dry run:   {dry_run}",
+        f"  Save page: {save_page}",
+        sep="\n",
     )
-
-    console.print(f"  Workers:  {workers}")
-    console.print(f"  Backend:  {backend.name}")
-    console.print(
-        f"  Mode:     {'continuous' if continuous else 'batch'}",
-    )
-
-    console.print(f"  Headless: {headless}")
-    console.print(f"  Dry run:  {dry_run}")
-    console.print(f"  Save page: {save_page}")
 
     if url:
         console.print(f"  Target:   {url}")
@@ -286,7 +283,9 @@ def apply(
     for handler in logging.getLogger().handlers:
         if isinstance(handler, RichHandler):
             handler.setLevel(
-                logging.INFO if show_log else logging.CRITICAL + 1,
+                logging.INFO
+                if show_log
+                else logging.CRITICAL + 1,
             )
 
     apply_main(

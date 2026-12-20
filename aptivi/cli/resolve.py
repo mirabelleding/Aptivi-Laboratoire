@@ -44,7 +44,11 @@ def _edit_text(initial: str) -> str | None:
             )
             edited = path.read_bytes().decode('utf-8')
 
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (
+        OSError,
+        ValueError,
+        subprocess.SubprocessError
+    ):
         typer.echo(
             'Could not open or read the editor. Check VISUAL or EDITOR and retry.',
             err=True,
@@ -56,8 +60,6 @@ def _edit_text(initial: str) -> str | None:
 
 
 def select_issues(raw: str, available: set[int]) -> tuple[int, ...]:
-    """The user selects groups; no model may add or omit issue identities."""
-
     try:
         numbers = tuple(
             int(part.strip())
@@ -96,7 +98,6 @@ def _diff(old: str, new: str, name: str) -> None:
 
 
 def resolve_interactively(memory: Memory | None = None) -> None:
-    """Stage user-authored changes, review both files, then close selected issues."""
     memory = memory or Memory()
     profile = config_loaders.load_profile()
     knowledge, issues = memory.resolution_snapshot(profile)
@@ -288,19 +289,24 @@ def resolve_interactively(memory: Memory | None = None) -> None:
         )
         # Explicit opt-in to edit existing facts, especially superseded consent or dates.
         # No LLM consolidation or conflict resolution is performed.
-        if any(item.kind == 'fact' for item in accepted):
-            if typer.confirm(
+        if (
+            any(
+                item.kind == 'fact'
+                for item in accepted
+            )
+            and typer.confirm(
                 'Edit proposed KNOWLEDGE.md to replace outdated or conflicting facts?',
                 default=False,
-            ):
-                edited = _edit_text(updated_knowledge)
+            )
+        ):
+            edited = _edit_text(updated_knowledge)
 
-                if edited is not None:
-                    if not edited.strip():
-                        raise ValueError(
-                            'Refusing an empty knowledge document',
-                        )
-                    updated_knowledge = edited
+            if edited is not None:
+                if not edited.strip():
+                    raise ValueError(
+                        'Refusing an empty knowledge document',
+                    )
+                updated_knowledge = edited
         parse_answers(updated_bank)
         _diff(knowledge, updated_knowledge, 'KNOWLEDGE.md')
         _diff(bank, updated_bank, 'EXPERIENCE_ANSWERS.md')

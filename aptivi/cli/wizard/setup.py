@@ -15,7 +15,6 @@ console = Console()
 
 
 def run_wizard() -> None:
-    """Run the full interactive setup wizard."""
     console.print()
     console.print(
         Panel.fit(
