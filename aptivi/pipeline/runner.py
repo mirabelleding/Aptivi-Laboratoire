@@ -7,8 +7,11 @@ from datetime import datetime
 
 from rich.console import Console
 from rich.panel import Panel
-from rich.table import Table
+from rich.table import Column, Table
 
+from aptivi.config.environ import (
+    initialize_environment,
+)
 from aptivi.pipeline.stages import (
     _STAGE_RUNNERS,
     _UPSTREAM,
@@ -16,18 +19,14 @@ from aptivi.pipeline.stages import (
     STAGE_ORDER,
     _resolve_stages,
 )
-from aptivi.runtime.config.environ import (
-    initialize_environment,
-)
-from aptivi.vacancies.storage._database import pipeline_connection
-from aptivi.vacancies.storage.repository import get_stats
+from aptivi.vacancies.database import pipeline_connection
+from aptivi.vacancies.repository import get_stats
 
 log = logging.getLogger(__name__)
 console = Console()
 
 
 class _StageTracker:
-    """Thread-safe tracker for which stages have finished producing work."""
 
     def __init__(self):
         self._events: dict[str, threading.Event] = {
@@ -72,7 +71,8 @@ def _run_stage_streaming(
     workers: int = 1,
     sources: list[str] | None = None,
 ) -> None:
-    """Run a single stage in streaming mode: loop until upstream done + no work.
+    """
+    Run a single stage in streaming mode: loop until upstream done + no work.
 
     For discover: runs once, then marks done.
     For all others: polls DB for pending work, runs the batch processor,
@@ -111,7 +111,7 @@ def _run_stage_streaming(
         kwargs["attempted"] = attempted
 
     elif stage == "enrich":
-        from aptivi.vacancies.enrichment.crawler import pending_detail_jobs
+        from aptivi.enrichment.persistence import pending_detail_jobs
         kwargs["attempted"] = attempted
 
     # For downstream stages: loop until upstream done + no pending work
@@ -228,15 +228,14 @@ def _run_sequential(
 
     for name in ordered:
         meta = STAGE_META[name]
-        console.print(f"\n{'=' * 70}")
         console.print(
+            "",
+            "=" * 70,
             f"  [bold]STAGE: {name}[/bold] — {meta['desc']}",
-        )
-
-        console.print(
             f"  Started: {datetime.now().strftime('%H:%M:%S')}",
+            "=" * 70,
+            sep="\n",
         )
-        console.print(f"{'=' * 70}")
 
         t0 = time.time()
         runner = _STAGE_RUNNERS[name]
@@ -399,7 +398,8 @@ def run_pipeline(
     discovery_workers: int | None = None,
     enrichment_workers: int | None = None,
 ) -> dict:
-    """Run pipeline stages.
+    """
+    Run pipeline stages.
 
     Args:
         stages: List of stage names, or None / ["all"] for full pipeline.
@@ -417,8 +417,8 @@ def run_pipeline(
         stages = ["all"]
     ordered = _resolve_stages(stages)
 
-    from aptivi.runtime.config.loaders import load_search_config
-    from aptivi.runtime.config.schemas import ConfigError, validate_sources
+    from aptivi.config.loaders import load_search_config
+    from aptivi.config.schemas import ConfigError, validate_sources
 
     validate_sources(sources)
 
@@ -426,7 +426,7 @@ def run_pipeline(
         raise ConfigError("--source requires the discover stage")
     search = load_search_config()
 
-    from aptivi.runtime.infrastructure.rate_limit import configure_discovery
+    from aptivi.runtime.rate_limit import configure_discovery
     configure_discovery(search)
 
     if discovery_workers is None:
@@ -446,17 +446,17 @@ def run_pipeline(
 
     # Banner
     mode = "streaming" if stream else "sequential"
-    console.print()
     console.print(
+        "",
         Panel.fit(
             f"[bold]Aptivi Pipeline[/bold] ({mode})",
             border_style="blue",
-        )
+        ),
+        f"  Discovery workers:  {discovery_workers}",
+        f"  Enrichment workers: {enrichment_workers}",
+        f"  Stages:             {' -> '.join(ordered)}",
+        sep="\n",
     )
-
-    console.print(f"  Discovery workers:  {discovery_workers}")
-    console.print(f"  Enrichment workers: {enrichment_workers}")
-    console.print(f"  Stages:     {' -> '.join(ordered)}")
 
     if "discover" in ordered:
         console.print(
@@ -519,11 +519,15 @@ def run_pipeline(
         show_header=True,
         header_style="bold",
     )
-    summary.add_column("Stage", style="bold")
-    summary.add_column("Status")
-    summary.add_column("Count", justify="right")
-
-    summary.add_column("Time", justify="right")
+    summary = Table(
+        Column("Stage", style="bold"),
+        Column("Status"),
+        Column("Count", justify="right"),
+        Column("Time", justify="right"),
+        title="Pipeline Summary",
+        show_header=True,
+        header_style="bold",
+    )
 
     for r in result["stages"]:
         elapsed_str = f"{r['elapsed']:.1f}s"
@@ -560,18 +564,19 @@ def run_pipeline(
     console.print(summary)
 
     # Final DB stats
-    console.print(f"\n  [bold]DB Final State:[/bold]")
     console.print(
+        "\n  [bold]DB Final State:[/bold]",
         f"    Total jobs:     {final['total']} (source records)",
+        f"    Unique jobs:    {final['canonical_total']}",
+        f"    Active jobs:    {final['active_vacancies']}",
+        f"    Duplicate rows: {final['duplicate_records']}",
+        f"    With desc:      {final['with_description']}",
+        f"    Scored:         {final['scored']}",
+        f"    Ready to apply: {final['ready_to_apply']}",
+        f"    Applied:        {final['applied']}",
+        "=" * 70,
+        "",
+        sep="\n",
     )
-    console.print(f"    Unique jobs:    {final['canonical_total']}")
-    console.print(f"    Active jobs:    {final['active_vacancies']}")
-    console.print(f"    Duplicate rows: {final['duplicate_records']}")
-
-    console.print(f"    With desc:      {final['with_description']}")
-    console.print(f"    Scored:         {final['scored']}")
-    console.print(f"    Ready to apply: {final['ready_to_apply']}")
-    console.print(f"    Applied:        {final['applied']}")
-    console.print(f"{'=' * 70}\n")
 
     return result

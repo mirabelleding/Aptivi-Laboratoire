@@ -38,13 +38,12 @@ def _run_discover(
     workers: int = 1,
     sources: list[str] | None = None,
 ) -> dict:
-    """Execute selected discovery providers and report their real outcomes."""
     from importlib import import_module
 
-    from aptivi.interfaces.ui.discovery import render_summary
-    from aptivi.runtime.config.loaders import load_search_config
-    from aptivi.runtime.config.schemas import validate_sources
-    from aptivi.vacancies.discovery.results import DiscoveryResult, summarize
+    from aptivi.config.loaders import load_search_config
+    from aptivi.config.schemas import validate_sources
+    from aptivi.discovery.results import DiscoveryResult, summarize
+    from aptivi.ui.discovery import render_summary
 
     search = load_search_config()
     selected = validate_sources(sources)
@@ -76,9 +75,9 @@ def _run_discover(
         try:
             runner = getattr(
                 import_module(
-                    f"aptivi.vacancies.discovery.ats.{source}"
+                    f"aptivi.discovery.ats.{source}"
                     if source in {"greenhouse", "lever", "ashby"}
-                    else f"aptivi.vacancies.discovery.{source}"
+                    else f"aptivi.discovery.{source}"
                 ),
                 runners[source],
             )
@@ -121,7 +120,7 @@ def _run_enrich(
     """Stage: Detail enrichment — scrape full descriptions and apply URLs."""
 
     try:
-        from aptivi.vacancies.enrichment.crawler import run_enrichment
+        from aptivi.enrichment.crawler import run_enrichment
         result = run_enrichment(workers=workers, attempted=attempted)
         errors = result.get("error", 0) + result.get("deferred", 0)
 

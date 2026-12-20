@@ -11,17 +11,17 @@ source:
     - docs/**/*.md
 
   order:
-    - docs/architecture.md
-    - docs/pipeline.md
-    - docs/configuration.md
-    - docs/cli-reference.md
-    - docs/execution.md
-    - docs/persistent-knowledge.md
-    - docs/experiential-learning.md
-    - docs/dense-semantic-retrieval.md
-    - docs/integrations.md
-    - docs/TELEMETRY_ANALYSIS.md
-    - docs/SECURITY.md
+    - docs/Architecture.md
+    - docs/Pipeline.md
+    - docs/Configuration.md
+    - docs/CLI-Reference.md
+    - docs/Execution.md
+    - docs/Persistent-Knowledge.md
+    - docs/Experiential-Learning.md
+    - docs/Dense-Semantic-Retrieval.md
+    - docs/Integrations.md
+    - docs/Telemetry-Analysis.md
+    - docs/Security.md
     - docs/CONTRIBUTING.md
     - docs/CHANGELOG.md
 

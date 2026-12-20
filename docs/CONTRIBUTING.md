@@ -84,15 +84,15 @@ Refer to the engineering documentation for component responsibilities, execution
 
 | Documentation | Scope |
 |---|---|
-| [Architecture](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/architecture.html) | Package organization, component responsibilities and orchestration layers |
-| [Pipeline Reference](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/pipeline.html) | Vacancy acquisition, enrichment, scoring and application preparation |
-| [Execution and Diagnostics](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/execution.html) | Scheduling, execution lifecycle, outcome classification and telemetry |
-| [Persistent Knowledge](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/persistent-knowledge.html) | Knowledge authority, operational memory and human-controlled resolution |
-| [Dense Semantic Retrieval](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/dense-semantic-retrieval.html) | Neural representations, similarity search and persistent vector indexing |
-| [Optional Integrations](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/integrations.html) | External services and specialized execution mechanisms |
-| [Configuration](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/configuration.html) | Configuration schemas, provider settings and runtime parameters |
+| [Architecture](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Architecture.html) | Package organization, component responsibilities and orchestration layers |
+| [Pipeline Reference](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Pipeline.html) | Vacancy acquisition, enrichment, scoring and application preparation |
+| [Execution and Diagnostics](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Execution.html) | Scheduling, execution lifecycle, outcome classification and telemetry |
+| [Persistent Knowledge](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Persistent-Knowledge.html) | Knowledge authority, operational memory and human-controlled resolution |
+| [Dense Semantic Retrieval](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Dense-Semantic-Retrieval.html) | Neural representations, similarity search and persistent vector indexing |
+| [Optional Integrations](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Integrations.html) | External services and specialized execution mechanisms |
+| [Configuration](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Configuration.html) | Configuration schemas, provider settings and runtime parameters |
 
-Packaged configuration resources reside under `aptivi/runtime/config/resources/`. Changes to configuration should follow the existing validation schemas and include corresponding documentation updates.
+Packaged configuration resources reside under `aptivi/config/resources/`. Changes to configuration should follow the existing validation schemas and include corresponding documentation updates.
 
 ## Contribution Workflow
 
@@ -108,11 +108,11 @@ Issues and pull requests may be submitted through the [Laboratoire repository](h
 
 ## Security and Privacy
 
-Read [Security and Privacy](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/SECURITY.html) before modifying components that process applicant information, credentials, browser sessions, persistent knowledge or external service integrations.
+Read [Security and Privacy](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Security.html) before modifying components that process applicant information, credentials, browser sessions, persistent knowledge or external service integrations.
 
 Do not include personal information, authentication details, unredacted logs or private application artifacts in public issues, pull requests or test fixtures.
 
-Report suspected vulnerabilities privately in accordance with the [security reporting guidelines](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/SECURITY.html#reporting).
+Report suspected vulnerabilities privately in accordance with the [security reporting guidelines](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Security.html#security-reporting).
 
 ## License
 

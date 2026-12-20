@@ -47,7 +47,7 @@ integrations, and deterministic computational methods.
 | Chrome/Chromium | Application browser sessions |
 | Claude Code or Codex CLI | Agent-driven application execution |
 
-Preparation providers and application agents are configured independently. Supported preparation providers are Gemini, OpenAI, Codex, and local OpenAI-compatible endpoints. See [Configuration](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/configuration.html) for settings.
+Preparation providers and application agents are configured independently. Supported preparation providers are Gemini, OpenAI, Codex, and local OpenAI-compatible endpoints. See [Configuration](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Configuration.html) for settings.
 
 Install directly from GitHub:
 
@@ -84,7 +84,7 @@ aptivi apply --dry-run --limit 1    # Review a bounded application attempt
 
 Configure applicant information, search criteria and authorized agent access before executing live applications. Review dry-run results and applicable site requirements before enabling final submission.
 
-> **Security:** A dry run suppresses intended final submission but may still create accounts or save form state. Agent prompts are not a technical sandbox. Use an isolated environment, protect applicant data, and handle required human verification directly. See [Security and Privacy](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/SECURITY.html).
+> **Security:** A dry run suppresses intended final submission but may still create accounts or save form state. Agent prompts are not a technical sandbox. Use an isolated environment, protect applicant data, and handle required human verification directly. See [Security and Privacy](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Security.html).
 
 ## Architecture and Execution
 
@@ -117,7 +117,7 @@ flowchart TD
 
 Application execution uses the applicant-supplied master résumé. Document authoring and rendering are outside Aptivi's scope. Mandatory narrative answers are reused verbatim from human-authored knowledge or held for human resolution.
 
-Unknown posting dates are retained; failed discovery requests do not establish that vacancies are closed. See [Pipeline Reference](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/pipeline.html).
+Unknown posting dates are retained; failed discovery requests do not establish that vacancies are closed. See [Pipeline Reference](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Pipeline.html).
 
 ### Bidirectional Job-Fit Evaluation
 
@@ -170,11 +170,11 @@ processes are active. To inhibit idle sleep during unattended application runs:
 caffeinate -i aptivi apply
 ```
 
-See [Execution Constraints](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/execution.html#execution-constraints)
+See [Execution Constraints](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Execution.html#execution-constraints)
 for deadline enforcement, platform-specific clock selection and timeout
 classification.
 
-See [Architecture](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/architecture.html) for package responsibilities and execution boundaries, and [Execution and Diagnostics](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/execution.html) for outcome classification, retry policies and monitoring.
+See [Architecture](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Architecture.html) for package responsibilities and execution boundaries, and [Execution and Diagnostics](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Execution.html) for outcome classification, retry policies and monitoring.
 
 ## Persistent Knowledge and Learning
 
@@ -207,7 +207,7 @@ aptivi --agent-resolve
 
 Knowledge resolution is human-controlled: issue grouping, response authoring and closure are reviewed without LLM rewriting or automatic issue closure.
 
-See [Persistent Knowledge](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/persistent-knowledge.html) and [Dense Semantic Retrieval](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/dense-semantic-retrieval.html).
+See [Persistent Knowledge](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Persistent-Knowledge.html) and [Dense Semantic Retrieval](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Dense-Semantic-Retrieval.html).
 
 ### Reward-Based Experiential Learning
 
@@ -228,7 +228,7 @@ backends. It does not modify model parameters, replay raw execution logs,
 or establish causal lesson effectiveness. No additional LLM inference is
 required.
 
-See [Reward-Based Experiential Learning](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/experiential-learning.html)
+See [Reward-Based Experiential Learning](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Experiential-Learning.html)
 for the reward formulation, statistical assumptions, persistence semantics,
 configuration, and limitations.
 
@@ -245,7 +245,7 @@ Execution measurements are persisted independently of vacancy and application st
 
 Usage is normalized across agent backends; missing provider measurements are not treated as zero. The live terminal dashboard presents worker activity and aggregate outcomes. Historical data is available through SQLite views, including `run_usage` and `attempt_usage`.
 
-See [Execution and Diagnostics](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/execution.html#execution-telemetry) for metric definitions, provenance, SQL examples and quota exhaustion behaviour.
+See [Execution and Diagnostics](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Execution.html#execution-telemetry) for metric definitions, provenance, SQL examples and quota exhaustion behaviour.
 
 ## Optional Integrations
 
@@ -253,7 +253,7 @@ See [Execution and Diagnostics](https://mirabelleding.github.io/Aptivi-Laboratoi
 
 Optional read-only Gmail access provides scoped recruitment email delivery diagnostics. Application workers do not receive general mailbox correspondence, message bodies, verification codes or authentication links. A separate supervised correspondence mode is available. Required human verification remains manual.
 
-See [Optional Integrations](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/integrations.html) for installation, authorization, configuration, and implementation details.
+See [Optional Integrations](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Integrations.html) for installation, authorization, configuration, and implementation details.
 
 ### Simplify Copilot
 
@@ -284,7 +284,7 @@ aptivi status --help
 aptivi dashboard
 ```
 
-See [Configuration](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/configuration.html) and [CLI Reference](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/cli-reference.html) for full configuration and command examples.
+See [Configuration](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Configuration.html) and [CLI Reference](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/CLI-Reference.html) for full configuration and command examples.
 
 
 ## Design Philosophy
@@ -309,12 +309,12 @@ architectural complexity.
 
 | User and Operational Documentation | Engineering Documentation |
 |---|---|
-| [Configuration](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/configuration.html) | [Architecture](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/architecture.html) |
-| [CLI Reference](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/cli-reference.html) | [Pipeline Reference](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/pipeline.html) |
-| [Optional Integrations](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/integrations.html) | [Persistent Knowledge](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/persistent-knowledge.html) |
-| [Security and Privacy](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/SECURITY.html) | [Dense Semantic Retrieval](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/dense-semantic-retrieval.html) |
-| | [Execution and Diagnostics](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/execution.html) |
-| | [Reward-Based Experiential Learning](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/experiential-learning.html) |
+| [Configuration](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Configuration.html) | [Architecture](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Architecture.html) |
+| [CLI Reference](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/CLI-Reference.html) | [Pipeline Reference](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Pipeline.html) |
+| [Optional Integrations](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Integrations.html) | [Persistent Knowledge](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Persistent-Knowledge.html) |
+| [Security and Privacy](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Security.html) | [Dense Semantic Retrieval](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Dense-Semantic-Retrieval.html) |
+| | [Execution and Diagnostics](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Execution.html) |
+| | [Reward-Based Experiential Learning](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Experiential-Learning.html) |
 
 ## Attribution and License
 

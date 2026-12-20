@@ -2,10 +2,13 @@ import json
 from unittest.mock import Mock
 
 import pytest
-from aptivi.automation.integrations import recruitment_mail as mail
-from aptivi.vacancies.storage._database import pipeline_connection
-from aptivi.vacancies.storage.schema import applications
 from sqlalchemy import func, select
+
+from aptivi.execution.claims import register_employer_claim_predicate
+from aptivi.integrations import recruitment_mail as mail
+from aptivi.vacancies.database import pipeline_connection
+from aptivi.vacancies.employers import resolve_employer_scope
+from aptivi.vacancies.schema import applications
 
 AFFIRM = "https://job-boards.greenhouse.io/affirm/jobs/123"
 AFFIRM_OTHER = "https://boards.greenhouse.io/affirm/jobs/456"
@@ -46,24 +49,23 @@ def message(
 
 def test_resolve_employer_scope_normalizes_ats_aliases():
     assert (
-        mail.resolve_employer_scope(AFFIRM, None)["key"]
-        == mail.resolve_employer_scope(AFFIRM_OTHER, None)["key"]
+        resolve_employer_scope(AFFIRM, None)["key"]
+        == resolve_employer_scope(AFFIRM_OTHER, None)["key"]
     )
 
     assert (
-        mail.resolve_employer_scope(AFFIRM, None)["key"]
-        != mail.resolve_employer_scope(OTHER, None)["key"]
+        resolve_employer_scope(AFFIRM, None)["key"]
+        != resolve_employer_scope(OTHER, None)["key"]
     )
 
     assert (
-        mail.resolve_employer_scope(
+        resolve_employer_scope(
             "https://www.linkedin.com/jobs/view/123",
             AFFIRM,
         )["key"]
-        == mail.resolve_employer_scope(AFFIRM, None)["key"]
+        == resolve_employer_scope(AFFIRM, None)["key"]
     )
-
-    assert mail.resolve_employer_scope(
+    assert resolve_employer_scope(
         "https://www.linkedin.com/jobs/view/123",
         None,
     ) is None
@@ -73,8 +75,8 @@ def test_workday_scope_groups_jobs_and_sites():
     first = "https://example.wd3.myworkdayjobs.com/Careers/job/Toronto/Engineer_R1"
     second = "https://example.wd3.myworkdayjobs.com/External/job/Ottawa/Developer_R2"
     assert (
-        mail.resolve_employer_scope(first, None)["key"]
-        == mail.resolve_employer_scope(second, None)["key"]
+        resolve_employer_scope(first, None)["key"]
+        == resolve_employer_scope(second, None)["key"]
     )
 
 
@@ -87,7 +89,7 @@ def test_employer_guard_uses_current_claims(seed_job):
 
     with pipeline_connection() as conn, conn.begin():
         conn.exec_driver_sql("BEGIN IMMEDIATE")
-        mail.register_employer_claim_predicate(conn, enabled=True)
+        register_employer_claim_predicate(conn, enabled=True)
 
         for url, expected in [(AFFIRM_OTHER, 0), (OTHER, 1)]:
             assert conn.scalar(
@@ -96,7 +98,7 @@ def test_employer_guard_uses_current_claims(seed_job):
                 ),
             ) == expected
 
-        mail.register_employer_claim_predicate(conn, enabled=False)
+        register_employer_claim_predicate(conn, enabled=False)
         assert conn.scalar(
             select(
                 func.unique_employer_candidate(
@@ -114,7 +116,7 @@ def test_employer_guard_uses_current_claims(seed_job):
 
     with pipeline_connection() as conn, conn.begin():
         conn.exec_driver_sql("BEGIN IMMEDIATE")
-        mail.register_employer_claim_predicate(conn, enabled=True)
+        register_employer_claim_predicate(conn, enabled=True)
 
         assert conn.scalar(
             select(
@@ -151,10 +153,8 @@ def test_metadata_classification(kwargs, expected):
     assert (
         mail.classify_metadata(
             message(**kwargs),
-            mail.resolve_employer_scope(AFFIRM, None),
-            MAILBOX,
-            START,
-            NOW,
+            resolve_employer_scope(AFFIRM, None),
+            MAILBOX, START, NOW,
         )
         == expected
     )
@@ -233,9 +233,8 @@ def test_scan_returns_only_metadata_status(messages, more, expected):
     service, endpoint = fake_service(messages, more)
     result = mail.scan_mailbox(
         service,
-        mail.resolve_employer_scope(AFFIRM, None),
-        MAILBOX,
-        START,
+        resolve_employer_scope(AFFIRM, None),
+        MAILBOX, START,
         now=NOW,
     )
 
@@ -264,9 +263,8 @@ def test_poll_is_bounded(monkeypatch):
 
     result = mail.poll_mailbox(
         Mock(),
-        mail.resolve_employer_scope(AFFIRM, None),
-        MAILBOX,
-        START,
+        resolve_employer_scope(AFFIRM, None),
+        MAILBOX, START,
     )
 
     assert result["status"] == "email_delivery_timeout"
@@ -286,9 +284,8 @@ def test_poll_stops_on_delivery(monkeypatch):
     assert (
         mail.poll_mailbox(
             Mock(),
-            mail.resolve_employer_scope(AFFIRM, None),
-            MAILBOX,
-            START,
+            resolve_employer_scope(AFFIRM, None),
+            MAILBOX, START,
         )["status"]
         == "received"
     )

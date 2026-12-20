@@ -3,10 +3,6 @@ from __future__ import annotations
 import re
 from urllib.parse import parse_qs, urlsplit
 
-from sqlalchemy import Connection, and_, or_, select
-
-from aptivi.vacancies.storage.schema import job_state
-
 _UUID = re.compile(
     r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",
     re.I,
@@ -104,60 +100,34 @@ def canonical_job_identity(
     return ats_identity(application_url) or ats_identity(url)
 
 
-def register_identity_claim_predicate(conn: Connection) -> None:
-    """Call under BEGIN IMMEDIATE before selecting an application candidate.
 
-    Protect known ATS vacancies already submitted, claimed, or requiring review.
-    Preserve all source rows and permit explicit re-review of the original job.
-    """
-    protected = {}
 
-    for url, apply_url in conn.execute(
-        select(
-            job_state.c.url,
-            job_state.c.application_url,
-        )
-        .where(
-            or_(
-                job_state.c.applied_at.is_not(None),
-                job_state.c.apply_status.in_(
-                    (
-                        "applied",
-                        "in_progress",
-                        "needs_review",
-                        "human_required",
-                        "manual",
-                    ),
-                ),
-                and_(
-                    job_state.c.apply_status == "excluded",
-                    job_state.c.apply_error == "already_applied",
-                ),
-            ),
-        ),
-    ):
-        key = canonical_job_identity(url, apply_url)
+def normalize_linkedin_url(url: str) -> str:
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
 
-        if key:
-            protected.setdefault(
-                key,
-                set(),
-            ).add(url)
+    if host != "linkedin.com" and not host.endswith(".linkedin.com"):
+        return url
 
-    def available(
-        url: str | None,
-        apply_url: str | None,
-    ) -> bool:
-        key = canonical_job_identity(url, apply_url)
-
-        return not key or not (protected.get(
-            key,
-            set(),
-        ) - {url})
-
-    conn.connection.driver_connection.create_function(
-        "unique_application_candidate",
-        2,
-        available,
-        deterministic=True,
+    match = re.fullmatch(
+        r"/jobs/view/(?:[^/]+-)?(\d+)/?",
+        parsed.path,
     )
+
+    if match:
+        return f"https://www.linkedin.com/jobs/view/{match[1]}"
+
+    if parsed.path.startswith(("/signup/", "/login", "/authwall")):
+        params = parse_qs(parsed.query)
+
+        for key in ("session_redirect", "redirect", "redirect_uri"):
+            for target in params.get(key, []):
+                normalized = normalize_linkedin_url(target)
+
+                if re.fullmatch(
+                    r"https://www\.linkedin\.com/jobs/view/\d+",
+                    normalized,
+                ):
+                    return normalized
+
+    return url

@@ -1,14 +1,15 @@
 import pytest
-from aptivi.runtime.config import loaders as config_loaders
-from aptivi.vacancies.canonical import (
+from sqlalchemy import func, select
+
+from aptivi.config import loaders as config_loaders
+from aptivi.vacancies.canonical import refresh_canonical_jobs, url_key
+from aptivi.vacancies.database import open_pipeline_database
+from aptivi.vacancies.queue import (
     is_current_work_item,
-    refresh_canonical_jobs,
+    prepare_work_queue,
     resolve_target,
-    url_key,
 )
-from aptivi.vacancies.exclusions import prepare_work_queue
-from aptivi.vacancies.storage import open_pipeline_database
-from aptivi.vacancies.storage.schema import (
+from aptivi.vacancies.schema import (
     applications,
     canonical_sync,
     canonical_vacancies,
@@ -17,7 +18,6 @@ from aptivi.vacancies.storage.schema import (
     jobs,
     scores,
 )
-from sqlalchemy import func, select
 
 DIRECT = "https://job-boards.greenhouse.io/acme/jobs/123"
 ALIAS = "https://www.linkedin.com/jobs/view/123456789"

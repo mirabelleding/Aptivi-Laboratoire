@@ -2,21 +2,21 @@ import ast
 from pathlib import Path
 from unittest.mock import Mock
 
-from aptivi.automation.ai.agents.events.claude import ClaudeParser
-from aptivi.automation.ai.agents.events.codex import CodexParser
-from aptivi.automation.ai.agents.events.models import (
+from aptivi.agents.claude_events import ClaudeParser
+from aptivi.agents.codex_events import CodexParser
+from aptivi.agents.events import (
     MessageEvent,
     QuotaEvent,
     SubmissionRiskEvent,
     ToolEvent,
     UsageEvent,
 )
-from aptivi.automation.ai.agents.usage import TokenUsage
-from aptivi.automation.ai.llm.parsing import (
+from aptivi.agents.usage import TokenUsage
+from aptivi.execution import chrome
+from aptivi.llm.parsing import (
     extract_scraping_json,
 )
-from aptivi.automation.apply.execution import chrome
-from aptivi.interfaces.ui.application import ApplicationDashboard
+from aptivi.ui.application import ApplicationDashboard
 
 
 def test_codex_started_tool_marks_submission_risk():
@@ -120,7 +120,7 @@ def test_parsing_modes_retain_distinct_recovery_strategies():
 
 
 def test_application_session_is_not_a_monolithic_function():
-    from aptivi.automation.apply.execution import session
+    from aptivi.execution import session
     tree = ast.parse(
         Path(session.__file__).read_text(encoding="utf-8"),
     )

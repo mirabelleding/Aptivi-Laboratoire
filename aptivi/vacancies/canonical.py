@@ -4,15 +4,14 @@ import re
 from collections import defaultdict
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import Connection, or_, select
+from sqlalchemy import Connection, select
 
 from aptivi.vacancies.identity import ats_identity
-from aptivi.vacancies.storage.schema import (
+from aptivi.vacancies.schema import (
     canonical_sync,
     canonical_vacancies,
     job_aliases,
     job_state,
-    jobs,
 )
 
 _JOB_ID = re.compile(
@@ -330,65 +329,4 @@ def refresh_canonical_jobs(conn: Connection) -> None:
         canonical_sync.update()
         .where(canonical_sync.c.id == 1)
         .values(dirty=0),
-    )
-
-
-def is_current_work_item(conn: Connection, url: str) -> bool:
-    """Recheck eligibility before costly processing."""
-
-    from aptivi.vacancies.exclusions import prepare_work_queue
-    queue = prepare_work_queue(conn)
-
-    return conn.scalar(
-        select(queue.c.job_id)
-        .where(queue.c.url == url),
-    ) is not None
-
-
-def resolve_target(conn: Connection, target: str) -> str | None:
-    """Resolve an exact source alias or a strong vacancy identity."""
-
-    refresh_canonical_jobs(conn)
-    representative = jobs.alias("representative")
-    stmt = (
-        select(representative.c.url)
-        .select_from(canonical_vacancies)
-        .join(
-            representative,
-            representative.c.job_id
-            == canonical_vacancies.c.representative_job_id,
-        )
-    )
-
-    exact = conn.scalars(
-        stmt.join(
-            job_aliases,
-            job_aliases.c.canonical_id
-            == canonical_vacancies.c.canonical_id,
-        )
-        .join(
-            job_state,
-            job_state.c.job_id == job_aliases.c.job_id,
-        )
-        .where(
-            or_(
-                job_state.c.url == target,
-                job_state.c.application_url == target,
-            ),
-        )
-        .distinct(),
-    ).all()
-
-    if len(exact) == 1:
-        return exact[0]
-
-    if exact:
-        return None
-    key = url_key(target)
-
-    if not key:
-        return None
-
-    return conn.scalar(
-        stmt.where(canonical_vacancies.c.canonical_id == key),
     )

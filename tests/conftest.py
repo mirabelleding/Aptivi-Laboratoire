@@ -1,15 +1,16 @@
 import pytest
-from aptivi.runtime.config import loaders as config_loaders
-from aptivi.vacancies.storage import _database
-from aptivi.vacancies.storage._database import pipeline_connection
-from aptivi.vacancies.storage.schema import (
+from sqlalchemy import select
+
+from aptivi.config import loaders as config_loaders
+from aptivi.vacancies import database as _database
+from aptivi.vacancies.database import pipeline_connection
+from aptivi.vacancies.schema import (
     applications,
     enrichment,
     job_state,
     jobs,
     scores,
 )
-from sqlalchemy import select
 
 
 @pytest.fixture

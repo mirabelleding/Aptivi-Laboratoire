@@ -4,7 +4,8 @@ from importlib.metadata import PackageNotFoundError
 from types import SimpleNamespace
 
 import pytest
-from aptivi.runtime.infrastructure import git
+
+from aptivi.runtime import git
 
 COMMIT = "a" * 40
 
@@ -116,7 +117,6 @@ def test_source_checkout_precedes_metadata(monkeypatch, tmp_path):
     source = (
         (
             tmp_path / "aptivi" / "runtime"
-            / "infrastructure"
         )
         / "git.py"
     )

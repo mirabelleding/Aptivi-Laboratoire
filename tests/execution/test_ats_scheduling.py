@@ -1,7 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from aptivi.automation.apply.execution.scheduling import (
+
+from aptivi.execution.claims import (
     acquire_job,
     ats_provider,
     mark_result,

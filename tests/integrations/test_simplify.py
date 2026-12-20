@@ -2,8 +2,9 @@ import shutil
 from unittest.mock import MagicMock, Mock
 
 import pytest
-from aptivi.automation.integrations import simplify
 from playwright.sync_api import Error, TimeoutError, sync_playwright
+
+from aptivi.integrations import simplify
 
 
 @pytest.fixture(scope="module")

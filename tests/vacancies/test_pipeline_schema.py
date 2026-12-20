@@ -1,5 +1,8 @@
 import pytest
-from aptivi.vacancies.storage.schema import (
+from sqlalchemy import create_engine, event, select
+from sqlalchemy.exc import IntegrityError
+
+from aptivi.vacancies.schema import (
     applications,
     ats_board_health,
     canonical_sync,
@@ -12,8 +15,6 @@ from aptivi.vacancies.storage.schema import (
     scores,
     workday_detail_cache,
 )
-from sqlalchemy import create_engine, event, select
-from sqlalchemy.exc import IntegrityError
 
 
 @pytest.fixture

@@ -1,11 +1,10 @@
 import pytest
-from aptivi.vacancies.identity import (
-    canonical_job_identity,
-    register_identity_claim_predicate,
-)
-from aptivi.vacancies.storage._database import pipeline_connection
-from aptivi.vacancies.storage.schema import applications, job_state
 from sqlalchemy import func, select
+
+from aptivi.execution.claims import register_identity_claim_predicate
+from aptivi.vacancies.database import pipeline_connection
+from aptivi.vacancies.identity import canonical_job_identity
+from aptivi.vacancies.schema import applications, job_state
 
 
 def test_greenhouse_job_and_apply_aliases():

@@ -2,22 +2,23 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import pytest
-from aptivi.runtime.config import loaders as config_loaders
-from aptivi.vacancies.exclusions import prepare_work_queue
-from aptivi.vacancies.storage import (
+from sqlalchemy import func, select
+from sqlalchemy.exc import StatementError
+
+from aptivi.config import loaders as config_loaders
+from aptivi.vacancies.database import open_pipeline_database
+from aptivi.vacancies.queue import prepare_work_queue
+from aptivi.vacancies.repository import (
     get_jobs_by_stage,
     get_stats,
-    open_pipeline_database,
     store_jobs,
 )
-from aptivi.vacancies.storage.schema import (
+from aptivi.vacancies.schema import (
     applications,
     enrichment,
     jobs,
     scores,
 )
-from sqlalchemy import func, select
-from sqlalchemy.exc import StatementError
 
 
 @pytest.fixture

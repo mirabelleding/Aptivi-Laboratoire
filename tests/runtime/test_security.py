@@ -3,7 +3,8 @@ import os
 import stat
 
 import pytest
-from aptivi.runtime.infrastructure.security import (
+
+from aptivi.runtime.security import (
     known_secrets,
     private_append,
     private_directory,

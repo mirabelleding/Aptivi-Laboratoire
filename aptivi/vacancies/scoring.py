@@ -6,15 +6,14 @@ from datetime import datetime, timezone
 from sqlalchemy import Connection, func, select
 from sqlalchemy.dialects.sqlite import insert
 
-from aptivi.automation.ai.llm.factory import get_client
-from aptivi.documents.resume import load_resume_text
-from aptivi.runtime.config.loaders import load_search_config
-from aptivi.vacancies.canonical import is_current_work_item
-from aptivi.vacancies.exclusions import prepare_work_queue
-from aptivi.vacancies.storage._database import pipeline_connection
-from aptivi.vacancies.storage.repository import get_jobs_by_stage
-from aptivi.vacancies.storage.schema import jobs as jobs_table
-from aptivi.vacancies.storage.schema import scores
+from aptivi.config.loaders import load_search_config
+from aptivi.llm.factory import get_client
+from aptivi.runtime.resume import load_resume_text
+from aptivi.vacancies.database import pipeline_connection
+from aptivi.vacancies.queue import is_current_work_item, prepare_work_queue
+from aptivi.vacancies.repository import get_jobs_by_stage
+from aptivi.vacancies.schema import jobs as jobs_table
+from aptivi.vacancies.schema import scores
 
 log = logging.getLogger(__name__)
 

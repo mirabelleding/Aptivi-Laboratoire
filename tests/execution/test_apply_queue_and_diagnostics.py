@@ -2,11 +2,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from aptivi.automation.apply import management
-from aptivi.automation.apply.execution import scheduling
-from aptivi.runtime.config import loaders as config_loaders
-from aptivi.runtime.config import paths as config_paths
-from aptivi.runtime.config import settings as config_settings
+
+from aptivi.config import loaders as config_loaders
+from aptivi.config import paths as config_paths
+from aptivi.config import settings as config_settings
+from aptivi.execution import claims as scheduling
+from aptivi.execution import manual as management
 
 
 def test_previously_manual_domain_is_acquired(seed_job, read_job):
@@ -276,7 +277,7 @@ def test_diagnostic_export_omits_password_and_restores_claim(
 
     monkeypatch.setattr(
         management,
-        "_make_mcp_config",
+        "_build_mcp_config",
         lambda port: {},
     )
 

@@ -1,8 +1,9 @@
 from importlib.metadata import distribution
 
-from aptivi import __version__
-from aptivi.interfaces.cli import app
 from typer.testing import CliRunner
+
+from aptivi import __version__
+from aptivi.cli import app
 
 
 def test_distribution_entry_point() -> None:
@@ -12,7 +13,7 @@ def test_distribution_entry_point() -> None:
         if entry.group == "console_scripts"
     }
 
-    assert entry_points["aptivi"] == "aptivi.interfaces.cli:app"
+    assert entry_points["aptivi"] == "aptivi.cli:app"
     assert not {"applypilot", "pilot"} & entry_points.keys()
 
 

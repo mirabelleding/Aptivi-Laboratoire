@@ -1,21 +1,21 @@
 import pytest
-from aptivi.automation.apply.execution import scheduling
-from aptivi.runtime.config import loaders as config_loaders
-from aptivi.vacancies.exclusions import (
-    EmployerExclusions,
+from sqlalchemy import func, select
+
+from aptivi.config import loaders as config_loaders
+from aptivi.execution import claims as scheduling
+from aptivi.vacancies.database import pipeline_connection
+from aptivi.vacancies.employers import (
     normalize_employer,
-    prepare_work_queue,
-    remember_employer,
     structured_employer,
 )
-from aptivi.vacancies.storage._database import pipeline_connection
-from aptivi.vacancies.storage.repository import get_jobs_by_stage, store_jobs
-from aptivi.vacancies.storage.schema import (
+from aptivi.vacancies.exclusions import EmployerExclusions
+from aptivi.vacancies.queue import prepare_work_queue
+from aptivi.vacancies.repository import get_jobs_by_stage, remember_employer, store_jobs
+from aptivi.vacancies.schema import (
     applications,
     canonical_vacancies,
     jobs,
 )
-from sqlalchemy import func, select
 
 
 def test_employer_matching():
@@ -181,7 +181,7 @@ def test_alias_exclusion_and_targeted_application(
 
 
 def test_skips_excluded_ats_boards_before_network():
-    from aptivi.vacancies.discovery.ats.crawler import run_ats_crawl
+    from aptivi.discovery.ats.crawler import run_ats_crawl
 
     def unexpected(*args):
         pytest.fail("An excluded board should not be fetched")
@@ -204,7 +204,7 @@ def test_skips_excluded_ats_boards_before_network():
 
 
 def test_skips_excluded_workday_employers_before_network(monkeypatch):
-    from aptivi.vacancies.discovery import workday
+    from aptivi.discovery import workday
 
     def unexpected(*args, **kwargs):
         pytest.fail("An excluded employer should not be fetched")

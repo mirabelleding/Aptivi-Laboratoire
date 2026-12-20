@@ -3,10 +3,11 @@ import subprocess
 import sys
 
 import pytest
-from aptivi.automation.apply.prompt import builder as prompt
-from aptivi.runtime.config import loaders as config_loaders
-from aptivi.runtime.config import paths as config_paths
-from aptivi.runtime.config import settings as config_settings
+
+from aptivi.config import loaders as config_loaders
+from aptivi.config import paths as config_paths
+from aptivi.config import settings as config_settings
+from aptivi.execution.prompt import builder as prompt
 
 
 def _read_configuration(*, ignore_dotenv: bool = False):
@@ -15,7 +16,7 @@ def _read_configuration(*, ignore_dotenv: bool = False):
         "import dotenv\n"
         + ("dotenv.load_dotenv = lambda *a, **k: None\n"
            if ignore_dotenv else "")
-        + "from aptivi.runtime.config import paths, settings\n"
+        + "from aptivi.config import paths, settings\n"
         "print(json.dumps([str(paths.APP_DIR), "
         "str(paths.PIPELINE_DB_PATH), "
         "settings.SIMPLIFY_ENABLED, "
