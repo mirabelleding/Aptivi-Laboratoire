@@ -79,7 +79,9 @@ def main(
                 )
 
     except RunAlreadyActiveError as exc:
-        raise SystemExit(str(exc)) from None
+        raise SystemExit(
+            str(exc),
+        ) from None
 
 
 def _run(
@@ -122,7 +124,8 @@ def _run(
 
     worker_label = f"{workers} worker{'s' if workers > 1 else ''}"
     console.print(
-        f"Launching apply pipeline ({mode_label}, {worker_label}, poll every {control.poll_interval}s)...",
+        f"Launching apply pipeline ({mode_label}, {worker_label}, "
+        f"poll every {control.poll_interval}s)...",
     )
     console.print(f"Logs: {run_log_dir}")
     console.print(
@@ -227,7 +230,9 @@ def _run(
                         wid = futures[future]
 
                         try:
-                            results.append(future.result())
+                            results.append(
+                                future.result(),
+                            )
 
                         except Exception:
                             logger.exception("Worker %d crashed", wid)
@@ -238,8 +243,11 @@ def _run(
 
             live.refresh()
 
-        logger.info("Run totals: %d applied, %d failed",
-                    total_applied, total_failed)
+        logger.info(
+            "Run totals: %d applied, %d failed",
+            total_applied,
+            total_failed,
+        )
         totals = dashboard.get_totals()
         cost = f" (${totals['cost']:.3f})" if totals["cost"] else ""
         console.print(

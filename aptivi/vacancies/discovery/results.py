@@ -8,6 +8,7 @@ class DiscoveryResult:
     existing: int = 0
     errors: int = 0
     attempted: int = 0
+
     status: str = "ok"
     elapsed: float = 0.0
     detail: str = ""
@@ -17,23 +18,48 @@ class DiscoveryResult:
     @classmethod
     def from_provider(cls, source, result, elapsed=0.0):
         result = result or {}
-        new = int(result.get("new", result.get("total_new", 0)))
-        existing = int(
-            result.get("existing", result.get("total_existing", 0)),
+        new = int(
+            result.get(
+                "new",
+                result.get("total_new", 0),
+            ),
         )
-        errors = int(result.get("errors", 0))
-        attempted = int(result.get(
-            "attempted",
-            result.get("queries", result.get("total", 0)),
-        ))
-        failed = int(result.get("failed", 0))
+
+        existing = int(
+            result.get(
+                "existing",
+                result.get("total_existing", 0),
+            ),
+        )
+
+        errors = int(
+            result.get("errors", 0),
+        )
+        attempted = int(
+            result.get(
+                "attempted",
+                result.get(
+                    "queries",
+                    result.get("total", 0),
+                ),
+            ),
+        )
+
+        failed = int(
+            result.get("failed", 0),
+        )
 
         if source == "smartextract":
-            errors = int(result.get(
-                "errors",
-                attempted - result.get("passed", 0),
-            ))
-            failed = int(result.get("failed", errors))
+            errors = int(
+                result.get(
+                    "errors",
+                    attempted - result.get("passed", 0),
+                ),
+            )
+
+            failed = int(
+                result.get("failed", errors),
+            )
         status = result.get("status", "ok")
 
         if (
@@ -61,9 +87,14 @@ class DiscoveryResult:
                   if result.get("deferred_queries") else "")
 
         return cls(
-            source, new, existing,
-            errors, attempted, status,
-            elapsed, detail,
+            source,
+            new,
+            existing,
+            errors,
+            attempted,
+            status,
+            elapsed,
+            detail,
             failed,
             max(0, errors - failed),
         )
@@ -93,8 +124,12 @@ def summarize(results):
         **{
             key: sum(getattr(r, key) for r in results)
             for key in (
-                "new", "existing", "errors",
-                "attempted", "failed", "partial",
+                "new",
+                "existing",
+                "errors",
+                "attempted",
+                "failed",
+                "partial",
             )
         },
     }

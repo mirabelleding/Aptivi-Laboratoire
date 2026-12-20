@@ -10,12 +10,14 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS accounts (
     status TEXT NOT NULL, created_at TEXT, last_login_at TEXT,
     last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (identity, portal_id))"""
+
 EVENTS = {
     "registered",
     "verification_pending",
     "login_confirmed",
     "login_failed",
 }
+
 _HOST = re.compile(
     r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}",
 )
@@ -23,19 +25,32 @@ _PATH = re.compile(r"(?:/[A-Za-z0-9][A-Za-z0-9_-]{0,63}){0,4}")
 _WORKDAY_LOCALE = re.compile(r"[a-z]{2}-[a-z]{2}", re.IGNORECASE)
 # A provider-wide origin or an aggregator does not identify a tenant.
 _SHARED_DOMAINS = (
-    "greenhouse.io", "greenhouse.com", "grnh.se",
-    "lever.co", "ashbyhq.com",
+    "greenhouse.io",
+    "greenhouse.com",
+    "grnh.se",
+    "lever.co",
+    "ashbyhq.com",
     "myworkdayjobs.com",
-    "myworkday.com", "workday.com",
+    "myworkday.com",
+    "workday.com",
     "smartrecruiters.com",
-    "workable.com", "jobvite.com", "icims.com",
-    "taleo.net", "oraclecloud.com",
-    "adp.com", "bamboohr.com",
+    "workable.com",
+    "jobvite.com",
+    "icims.com",
+    "taleo.net",
+    "oraclecloud.com",
+    "adp.com",
+    "bamboohr.com",
     "successfactors.com",
-    "indeed.com", "indeed.ca",
-    "linkedin.com", "glassdoor.com", "glassdoor.ca",
+    "indeed.com",
+    "indeed.ca",
+    "linkedin.com",
+    "glassdoor.com",
+    "glassdoor.ca",
     "ziprecruiter.com",
-    "google.com", "jobbank.gc.ca", "careerjet.ca",
+    "google.com",
+    "jobbank.gc.ca",
+    "careerjet.ca",
 )
 
 
@@ -54,7 +69,9 @@ def portal_identity(profile: dict) -> str:
     ):
         return ""
 
-    return hashlib.sha256(email.strip().casefold().encode()).hexdigest()
+    return hashlib.sha256(
+        email.strip().casefold().encode(),
+    ).hexdigest()
 
 
 def canonical_portal(value: object) -> str:
@@ -127,9 +144,12 @@ def record_accounts(
                    last_login_at=COALESCE(excluded.last_login_at, accounts.last_login_at),
                    last_seen=CURRENT_TIMESTAMP""",
             (
-                identity, portal,
+                identity,
+                portal,
                 item["employer"],
-                status, created, logged_in,
+                status,
+                created,
+                logged_in,
             ),
         )
 
@@ -209,10 +229,15 @@ def known_accounts(
 
     targets = tuple(target for key in ("application_url", "url")
                     if (
-                        (target := _realm_url(job.get(key)))
+                        (target := _realm_url(
+                            job.get(key),
+                        ))
                         is not None
                     ))
-    employer = str(job.get("company") or "").strip().casefold()
+
+    employer = str(
+        job.get("company") or "",
+    ).strip().casefold()
     matches = []
     employer_hints = []
 
@@ -222,7 +247,10 @@ def known_accounts(
         if portal is None:
             continue
 
-        if any(_matches_realm(portal, target) for target in targets):
+        if any(
+            _matches_realm(portal, target)
+            for target in targets
+        ):
             matches.append(row)
 
         elif (employer and (

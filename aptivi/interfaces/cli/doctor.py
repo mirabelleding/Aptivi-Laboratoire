@@ -8,7 +8,8 @@ console = get_console()
 
 def doctor(
     check_boards: bool = typer.Option(
-        False, "--check-boards",
+        False,
+        "--check-boards",
         help="Probe public ATS boards without modifying jobs.",
     ),
 ) -> None:
@@ -56,47 +57,70 @@ def doctor(
             )
 
         except ConfigError as exc:
-            results.append(("profile.json", invalid_mark, str(exc)))
+            results.append(
+                ("profile.json", invalid_mark, str(exc)),
+            )
 
     else:
-        results.append((
-            "profile.json", fail_mark,
-            "Run 'aptivi init' to create",
-        ))
+        results.append(
+            (
+                "profile.json",
+                fail_mark,
+                "Run 'aptivi init' to create",
+            ),
+        )
 
     # Resume
     if RESUME_PATH.exists():
-        results.append(("resume.txt", ok_mark, str(RESUME_PATH)))
+        results.append(
+            ("resume.txt", ok_mark, str(RESUME_PATH)),
+        )
 
     elif RESUME_TEX_PATH.exists():
-        results.append((
-            "resume.txt", warn_mark,
-            "Only LaTeX source found — text is derived automatically",
-        ))
+        results.append(
+            (
+                "resume.txt",
+                warn_mark,
+                "Only LaTeX source found — text is derived automatically",
+            ),
+        )
 
     elif RESUME_PDF_PATH.exists():
-        results.append((
-            "resume.txt", warn_mark,
-            "Only PDF found — supply résumé text for scoring and application",
-        ))
+        results.append(
+            (
+                "resume.txt",
+                warn_mark,
+                "Only PDF found — supply résumé text for scoring and application",
+            ),
+        )
 
     else:
-        results.append((
-            "resume.txt", fail_mark,
-            "Run 'aptivi init' to add your resume",
-        ))
+        results.append(
+            (
+                "resume.txt",
+                fail_mark,
+                "Run 'aptivi init' to add your resume",
+            ),
+        )
 
     if RESUME_TEX_PATH.exists():
-        results.append(("resume.tex", ok_mark, str(RESUME_TEX_PATH)))
+        results.append(
+            ("resume.tex", ok_mark, str(RESUME_TEX_PATH)),
+        )
 
     if RESUME_PDF_PATH.is_file():
-        results.append(("resume.pdf", ok_mark, str(RESUME_PDF_PATH)))
+        results.append(
+            ("resume.pdf", ok_mark, str(RESUME_PDF_PATH)),
+        )
 
     else:
-        results.append((
-            "resume.pdf", warn_mark,
-            "Supply a prepared PDF for application execution",
-        ))
+        results.append(
+            (
+                "resume.pdf",
+                warn_mark,
+                "Supply a prepared PDF for application execution",
+            ),
+        )
 
     # Search config
     if SEARCH_CONFIG_PATH.exists():
@@ -110,13 +134,18 @@ def doctor(
             )
 
         except ConfigError as exc:
-            results.append(("searches.yaml", invalid_mark, str(exc)))
+            results.append(
+                ("searches.yaml", invalid_mark, str(exc)),
+            )
 
     else:
-        results.append((
-            "searches.yaml", warn_mark,
-            "Will use example config — run 'aptivi init'",
-        ))
+        results.append(
+            (
+                "searches.yaml",
+                warn_mark,
+                "Will use example config — run 'aptivi init'",
+            ),
+        )
 
     from aptivi.runtime.config.schemas import (
         ConfigError,
@@ -128,7 +157,8 @@ def doctor(
 
     try:
         validate_config(
-            DEFAULTS, ExecutionSettings,
+            DEFAULTS,
+            ExecutionSettings,
             "execution defaults",
         )
         results.append(("Execution defaults", ok_mark, "Validated"))
@@ -138,18 +168,20 @@ def doctor(
             (
                 "Execution defaults",
                 fail_mark,
-                str(exc)
-             )
+                str(exc),
+            )
         )
 
     for provider in ("greenhouse", "lever", "ashby"):
         try:
             count = len(load_employers(provider))
-            results.append((
-                f"{provider} registry",
-                ok_mark,
-                f"{count} enabled boards",
-            ))
+            results.append(
+                (
+                    f"{provider} registry",
+                    ok_mark,
+                    f"{count} enabled boards",
+                ),
+            )
 
         except ConfigError as exc:
             results.append(
@@ -159,15 +191,19 @@ def doctor(
     # jobspy (discovery dep installed separately)
     try:
         import jobspy  # noqa: F401
-        results.append((
-            "python-jobspy", ok_mark,
-            "Job board scraping available",
-        ))
+        results.append(
+            (
+                "python-jobspy",
+                ok_mark,
+                "Job board scraping available",
+            ),
+        )
 
     except ImportError:
         results.append(
             (
-                "python-jobspy", warn_mark,
+                "python-jobspy",
+                warn_mark,
                 ('pip install --no-deps python-jobspy && pip install pydantic tls-client '
                 'requests markdownify regex'),
             )
@@ -181,7 +217,8 @@ def doctor(
     if provider == "gemini":
         results.append(
             (
-                "LLM provider", ok_mark,
+                "LLM provider",
+                ok_mark,
                 f"Gemini ({model or 'gemini-2.0-flash'})",
             )
         )
@@ -189,7 +226,8 @@ def doctor(
     elif provider == "openai":
         results.append(
             (
-                "LLM provider", ok_mark,
+                "LLM provider",
+                ok_mark,
                 f"OpenAI ({model or 'gpt-4o-mini'})",
             )
         )
@@ -197,7 +235,8 @@ def doctor(
     elif provider == "local":
         results.append(
             (
-                "LLM provider", ok_mark,
+                "LLM provider",
+                ok_mark,
                 f"Local: {os.environ.get('LLM_URL')}",
             )
         )
@@ -208,10 +247,12 @@ def doctor(
         if ok:
             results.append(
                 (
-                    "LLM provider", ok_mark,
+                    "LLM provider",
+                    ok_mark,
                     f"Codex ({model or 'gpt-5.4-mini'})",
                 )
             )
+
             results.append(
                 ("Codex login", ok_mark, detail)
             )
@@ -224,6 +265,7 @@ def doctor(
                     "Codex selected but not logged in",
                 )
             )
+
             results.append(
                 ("Codex login", fail_mark, detail)
             )
@@ -259,7 +301,8 @@ def doctor(
         except ImportError:
             results.append(
                 (
-                    "Gmail dependencies", fail_mark,
+                    "Gmail dependencies",
+                    fail_mark,
                     "Install with pip install -e '.[gmail]'",
                 )
             )
@@ -311,7 +354,8 @@ def doctor(
         else:
             results.append(
                 (
-                    "Codex CLI", fail_mark,
+                    "Codex CLI",
+                    fail_mark,
                     "Install Codex from https://github.com/openai/codex",
                 )
             )
@@ -327,7 +371,8 @@ def doctor(
         else:
             results.append(
                 (
-                    "Claude Code CLI", fail_mark,
+                    "Claude Code CLI",
+                    fail_mark,
                     "Install from https://claude.ai/code (needed for auto-apply)",
                 )
             )
@@ -336,13 +381,14 @@ def doctor(
     try:
         chrome_path = get_chrome_path()
         results.append(
-                ("Chrome/Chromium", ok_mark, chrome_path)
-            )
+            ("Chrome/Chromium", ok_mark, chrome_path),
+        )
 
     except FileNotFoundError:
         results.append(
             (
-                "Chrome/Chromium", fail_mark,
+                "Chrome/Chromium",
+                fail_mark,
                 "Install Chrome or set CHROME_PATH env var (needed for auto-apply)",
             )
         )
@@ -358,7 +404,8 @@ def doctor(
     else:
         results.append(
             (
-                "Node.js (npx)", fail_mark,
+                "Node.js (npx)",
+                fail_mark,
                 "Install Node.js 18+ from nodejs.org (needed for auto-apply)",
             )
         )
@@ -369,7 +416,8 @@ def doctor(
     if capsolver:
         results.append(
             (
-                "CapSolver API key", ok_mark,
+                "CapSolver API key",
+                ok_mark,
                 "CAPTCHA solving enabled",
             )
         )

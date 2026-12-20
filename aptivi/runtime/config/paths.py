@@ -41,8 +41,13 @@ def ensure_dirs():
     """Create all required directories."""
 
     for d in [
-        APP_DIR, DB_DIR, SETTINGS_DIR,
-        LOG_DIR, CHROME_WORKER_DIR,
-        APPLY_WORKER_DIR, REVIEW_DIR, GMAIL_DIR,
+        APP_DIR,
+        DB_DIR,
+        SETTINGS_DIR,
+        LOG_DIR,
+        CHROME_WORKER_DIR,
+        APPLY_WORKER_DIR,
+        REVIEW_DIR,
+        GMAIL_DIR,
     ]:
         private_directory(d)

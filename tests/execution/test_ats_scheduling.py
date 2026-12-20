@@ -18,14 +18,16 @@ from aptivi.automation.apply.execution.scheduling import (
         ),
         (
             "https://boards.eu.greenhouse.io/b/jobs/2",
-            None, "greenhouse",
+            None,
+            "greenhouse",
         ),
         ("https://jobs.lever.co/a/1", None, "lever"),
         ("https://jobs.eu.lever.co/b/2", None, "lever"),
         ("https://jobs.ashbyhq.com/a/1", None, "ashby"),
         (
             "https://a.wd1.myworkdayjobs.com/en-US/careers/job/1",
-            None, "workday",
+            None,
+            "workday",
         ),
         ("https://a.icims.com/jobs/1", None, "icims"),
         ("https://greenhouse.io.example.com/a", None, "unknown"),
@@ -62,7 +64,10 @@ def test_atomic_capacity_and_release(seed_job):
 
     with ThreadPoolExecutor(max_workers=7) as executor:
         claimed = list(
-            executor.map(claim, range(7)),
+            executor.map(
+                claim,
+                range(7),
+            ),
         )
 
     providers = [
@@ -70,6 +75,7 @@ def test_atomic_capacity_and_release(seed_job):
         for job in claimed
         if job is not None
     ]
+
     assert sorted(providers) == [
         "ashby",
         "greenhouse",

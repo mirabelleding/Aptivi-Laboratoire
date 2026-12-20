@@ -36,7 +36,10 @@ def _version_callback(value: bool) -> None:
 
 def _open_issues_callback(value: bool) -> None:
     if value:
-        typer.echo(read_open_issues(), nl=False)
+        typer.echo(
+            read_open_issues(),
+            nl=False,
+        )
         raise typer.Exit()
 
 
@@ -54,19 +57,23 @@ def _resolve_callback(value: bool) -> None:
 @app.callback()
 def main(
     version: bool = typer.Option(
-        False, "--version", "-V",
+        False,
+        "--version",
+        "-V",
         help="Show version and exit.",
         callback=_version_callback,
         is_eager=True,
     ),
     agent_open_issues: bool = typer.Option(
-        False, "--agent-open-issues",
+        False,
+        "--agent-open-issues",
         help="Print the agents' open issues and exit.",
         callback=_open_issues_callback,
         is_eager=True,
     ),
     agent_resolve: bool = typer.Option(
-        False, "--agent-resolve",
+        False,
+        "--agent-resolve",
         help="Interactively resolve outstanding applicant knowledge issues.",
         callback=_resolve_callback,
         is_eager=True,

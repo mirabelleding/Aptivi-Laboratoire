@@ -56,12 +56,17 @@ def gen_prompt(
                 "password": "",
             },
         }
+
         prompt = prompt_mod.build_prompt(
             job=job,
             profile=diagnostic_profile,
             dry_run=dry_run,
         )
-        prompt = redact_secrets(prompt, known_secrets(profile))
+
+        prompt = redact_secrets(
+            prompt,
+            known_secrets(profile),
+        )
 
     finally:
         # Restore the previous claim state; a diagnostic is not an attempt.
@@ -70,13 +75,15 @@ def gen_prompt(
     config_paths.ensure_dirs()
 
     site_slug = re.sub(
-        r"[^\w-]+", "_",
-        job.get("site") or "unknown"
+        r"[^\w-]+",
+        "_",
+        job.get("site") or "unknown",
     )[:20]
 
     title_slug = re.sub(
-        r"[^\w-]+", "_",
-        job["title"]
+        r"[^\w-]+",
+        "_",
+        job["title"],
     )[:30]
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
@@ -93,7 +100,9 @@ def gen_prompt(
 
     private_write_text(
         mcp_path,
-        json.dumps(_make_mcp_config(port))
+        json.dumps(
+            _make_mcp_config(port),
+        ),
     )
 
     return prompt_file

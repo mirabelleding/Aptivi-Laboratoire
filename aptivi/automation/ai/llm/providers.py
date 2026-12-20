@@ -24,7 +24,8 @@ def _detect_provider() -> tuple[str, str, str, str]:
             )
 
         return (
-            "codex", codex_bin,
+            "codex",
+            codex_bin,
             model_override or "gpt-5.4-mini",
             "",
         )

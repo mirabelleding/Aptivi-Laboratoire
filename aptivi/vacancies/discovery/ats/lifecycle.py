@@ -39,8 +39,11 @@ def timestamp(value):
         return dt.astimezone(timezone.utc).isoformat()
 
     except (
-        AttributeError, ValueError, OverflowError,
-        OSError, TypeError,
+        AttributeError,
+        ValueError,
+        OverflowError,
+        OSError,
+        TypeError,
     ):
         return None
 
@@ -59,8 +62,12 @@ def fresh_enough(job, hours, now=None):
 
 def posting_key(job):
     return (
-        ats_identity(job.get("application_url"))
-        or ats_identity(job.get("url"))
+        ats_identity(
+            job.get("application_url"),
+        )
+        or ats_identity(
+            job.get("url"),
+        )
         or job["url"]
     )
 
@@ -78,18 +85,22 @@ def record_health(
     now = now or datetime.now(timezone.utc).isoformat()
     success = error is None
     table = ats_board_health
-    stmt = insert(table).values(
-        provider=provider,
-        board=board,
-        company=company,
-        last_checked_at=now,
-        last_success_at=now if success else None,
-        status="ok" if success else "failed",
-        consecutive_failures=0 if success else 1,
-        postings=postings,
-        error=error,
+    stmt = (
+        insert(table)
+        .values(
+            provider=provider,
+            board=board,
+            company=company,
+            last_checked_at=now,
+            last_success_at=now if success else None,
+            status="ok" if success else "failed",
+            consecutive_failures=0 if success else 1,
+            postings=postings,
+            error=error,
+        )
     )
     c, incoming = table.c, stmt.excluded
+
     conn.execute(
         stmt.on_conflict_do_update(
             index_elements=[c.provider, c.board],
@@ -97,7 +108,8 @@ def record_health(
                 company=incoming.company,
                 last_checked_at=incoming.last_checked_at,
                 last_success_at=func.coalesce(
-                    incoming.last_success_at, c.last_success_at,
+                    incoming.last_success_at,
+                    c.last_success_at,
                 ),
                 status=incoming.status,
                 consecutive_failures=case(
@@ -141,11 +153,13 @@ def backfill_board(conn: Connection, provider: str, board: str):
                 if provider == "lever" and board.startswith("eu:")
                 else provider
             )
+
             slug = (
                 board.removeprefix("eu:")
                 if prefix == "lever-eu"
                 else board
             )
+
             matches = (
                 len(parts) == 3
                 and parts[0] == prefix
@@ -198,22 +212,30 @@ def reconcile_snapshot(
     for job, key in zip(rows, keys):
         desc = job.get("full_description")
         digest = (
-            hashlib.sha256(desc.encode()).hexdigest()
+            hashlib.sha256(
+                desc.encode(),
+            ).hexdigest()
             if desc
             else None
         )
+
         board_condition = and_(
             c.ats_provider == provider,
             c.ats_board == board,
         )
+
         values = dict(
             ats_provider=provider,
             ats_board=board,
             ats_job_key=key,
             employer=company,
-            posted_at=func.coalesce(job.get("posted_at"), c.posted_at),
+            posted_at=func.coalesce(
+                job.get("posted_at"),
+                c.posted_at,
+            ),
             source_updated_at=func.coalesce(
-                job.get("source_updated_at"), c.source_updated_at,
+                job.get("source_updated_at"),
+                c.source_updated_at,
             ),
             last_seen_at=now,
             last_checked_at=now,
@@ -221,18 +243,25 @@ def reconcile_snapshot(
             closed_at=None,
             ats_missing_count=0,
             source_content_hash=func.coalesce(
-                digest, c.source_content_hash,
+                digest,
+                c.source_content_hash,
             ),
         )
+
         ids = conn.scalars(
             jobs.update()
-            .where(or_(
-                and_(board_condition, c.ats_job_key == key),
-                and_(
-                    c.url == job["url"],
-                    or_(c.ats_provider.is_(None), board_condition),
+            .where(
+                or_(
+                    and_(board_condition, c.ats_job_key == key),
+                    and_(
+                        c.url == job["url"],
+                        or_(
+                            c.ats_provider.is_(None),
+                            board_condition,
+                        ),
+                    ),
                 ),
-            ))
+            )
             .values(**values)
             .returning(c.job_id),
         ).all()
@@ -273,12 +302,15 @@ def reconcile_snapshot(
         if job_id is None:
             existing += 1
             continue
-        conn.execute(enrichment.insert().values(
-            job_id=job_id,
-            full_description=desc,
-            application_url=job["application_url"],
-            detail_scraped_at=now if desc else None,
-        ))
+        conn.execute(
+            enrichment.insert()
+            .values(
+                job_id=job_id,
+                full_description=desc,
+                application_url=job["application_url"],
+                detail_scraped_at=now if desc else None,
+            ),
+        )
         new += 1
 
     missing = [
@@ -308,7 +340,10 @@ def reconcile_snapshot(
             ),
         )
     record_health(
-        conn, provider, board, company,
+        conn,
+        provider,
+        board,
+        company,
         postings=len(rows),
         now=now,
     )
@@ -325,15 +360,20 @@ def _refresh_enrichment(
     """Preserve the descriptions of previously scored vacancies."""
     desc = job.get("full_description")
     has_score = conn.scalar(
-        select(scores.c.fit_score).where(scores.c.job_id == job_id),
+        select(scores.c.fit_score)
+        .where(scores.c.job_id == job_id),
     ) is not None
     c = enrichment.c
-    stmt = insert(enrichment).values(
-        job_id=job_id,
-        full_description=None if has_score else desc,
-        application_url=job.get("application_url"),
-        detail_scraped_at=now if desc is not None else None,
+    stmt = (
+        insert(enrichment)
+        .values(
+            job_id=job_id,
+            full_description=None if has_score else desc,
+            application_url=job.get("application_url"),
+            detail_scraped_at=now if desc is not None else None,
+        )
     )
+
     conn.execute(
         stmt.on_conflict_do_update(
             index_elements=[c.job_id],
@@ -344,7 +384,8 @@ def _refresh_enrichment(
                     else func.coalesce(desc, c.full_description)
                 ),
                 application_url=func.coalesce(
-                    stmt.excluded.application_url, c.application_url,
+                    stmt.excluded.application_url,
+                    c.application_url,
                 ),
                 detail_scraped_at=(
                     func.coalesce(c.detail_scraped_at, now)

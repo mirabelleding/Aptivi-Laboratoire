@@ -16,9 +16,15 @@ Status = Literal[
     "ambiguous",
     "failed",
 ]
+
 _STATUSES = frozenset({
-    "ready", "unconfirmed", "not_detected", "ambiguous", "failed",
+    "ready",
+    "unconfirmed",
+    "not_detected",
+    "ambiguous",
+    "failed",
 })
+
 _REASONS = frozenset({
     "multiple_controls",
     "continue_enabled",
@@ -40,6 +46,7 @@ _REASONS = frozenset({
     "ownership_check_error",
     "page_access_error",
 })
+
 _STAGES = frozenset({
     "validate_target",
     "start_client",
@@ -55,6 +62,7 @@ _STAGES = frozenset({
     "poll_readiness",
     "disconnect",
 })
+
 _ERROR_TYPES = frozenset({
     "timeout",
     "target_closed",
@@ -62,8 +70,12 @@ _ERROR_TYPES = frozenset({
     "element_detached",
     "playwright_error",
 })
+
 _NUMERIC_DIAGNOSTICS = (
-    "connect_ms", "elapsed_ms", "open_pages", "matching_pages",
+    "connect_ms",
+    "elapsed_ms",
+    "open_pages",
+    "matching_pages",
     "same_path_pages",
 )
 
@@ -79,6 +91,7 @@ class AutofillResult:
     click_completed: bool = False
     stage: str = ""
     error_type: str | None = None
+
     cleanup_error: str | None = None
     connect_ms: int | None = None
     elapsed_ms: int | None = None
@@ -257,7 +270,8 @@ def autofill_page(
 
             if controls.ready:
                 return outcome(
-                    "ready", "continue_enabled",
+                    "ready",
+                    "continue_enabled",
                     ready=True,
                 )
 
@@ -267,8 +281,12 @@ def autofill_page(
                 else "poll_readiness"
             )
 
-            if (not activated and time.monotonic() >= deadline
-                and controls.autofill is not None and controls.autofill.is_enabled(timeout=500)):
+            if (
+                not activated
+                and time.monotonic() >= deadline
+                and controls.autofill is not None
+                and controls.autofill.is_enabled(timeout=500)
+            ):
                 stage = "verify_ownership"
 
                 if not controls.autofill.evaluate(
@@ -378,14 +396,20 @@ def simplify_autofill(cdp_port: int, page_url: str) -> dict:
                 f"http://127.0.0.1:{cdp_port}",
                 timeout=3000,
             )
+
             connect_ms = round(
                 (time.monotonic() - connect_started) * 1000,
             )
             stage = "resolve_target"
-            open_pages = [page for context in browser.contexts for page in context.pages
-                          if not page.is_closed()]
+            open_pages = [
+                page
+                for context in browser.contexts
+                for page in context.pages
+                if not page.is_closed()
+            ]
             urls = [(page, page.url) for page in open_pages]
             pages = [page for page, url in urls if url == page_url]
+
             counts = {
                 "open_pages": len(open_pages),
                 "matching_pages": len(pages),
@@ -401,6 +425,7 @@ def simplify_autofill(cdp_port: int, page_url: str) -> dict:
                     if not pages
                     else "multiple_matching_targets"
                 )
+
                 result = AutofillResult(
                     "ambiguous",
                     reason=reason,
@@ -432,6 +457,7 @@ def simplify_autofill(cdp_port: int, page_url: str) -> dict:
                 "connect": "cdp_connection_error",
                 "resolve_target": "target_resolution_error",
             }
+
             result = AutofillResult(
                 "failed",
                 reason=reasons[stage],
@@ -442,7 +468,9 @@ def simplify_autofill(cdp_port: int, page_url: str) -> dict:
     return replace(
         result,
         connect_ms=connect_ms,
-        elapsed_ms=round((time.monotonic() - started) * 1000),
+        elapsed_ms=round(
+            (time.monotonic() - started) * 1000,
+        ),
         **counts,
     ).to_dict()
 
@@ -452,7 +480,9 @@ def _decode_outcome(value: object) -> dict | None:
 
     if isinstance(value, str):
         try:
-            return _decode_outcome(json.loads(value))
+            return _decode_outcome(
+                json.loads(value),
+            )
 
         except ValueError:
             return None
@@ -466,17 +496,24 @@ def _decode_outcome(value: object) -> dict | None:
         status = value.get("status")
 
         if (isinstance(status, str) and status in _STATUSES
-            and type(value.get("ready")) is bool
-            and type(value.get("activated")) is bool):
+            and type(
+                value.get("ready"),
+            ) is bool
+            and type(
+                value.get("activated"),
+            ) is bool):
             return value
 
         for key in (
             "structuredContent",
             "structured_content",
-            "content", "text",
+            "content",
+            "text",
         ):
             if (
-                (outcome := _decode_outcome(value.get(key)))
+                (outcome := _decode_outcome(
+                    value.get(key),
+                ))
                 is not None
             ):
                 return outcome

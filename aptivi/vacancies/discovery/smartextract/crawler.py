@@ -69,8 +69,11 @@ def _location_ok(
     if any(
         r in loc
         for r in (
-            "remote", "anywhere", "work from home",
-            "wfh", "distributed",
+            "remote",
+            "anywhere",
+            "work from home",
+            "wfh",
+            "distributed",
         )
     ):
         return True
@@ -94,7 +97,9 @@ def load_sites() -> list[dict]:
         log.warning("sites.yaml not found at %s", path)
 
         return []
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = yaml.safe_load(
+        path.read_text(encoding="utf-8"),
+    )
 
     return data.get("sites", [])
 
@@ -116,7 +121,10 @@ def _store_jobs_filtered(
     for job in jobs:
         url = job.get("url")
 
-        if config_loaders.title_excluded(job.get("title"), exclude_titles):
+        if config_loaders.title_excluded(
+            job.get("title"),
+            exclude_titles,
+        ):
              continue
 
         if not url:
@@ -126,7 +134,9 @@ def _store_jobs_filtered(
             job.get("location"),
             search_cfg,
         ) or not _location_ok(
-            job.get("location"), accept_locs, reject_locs
+            job.get("location"),
+            accept_locs,
+            reject_locs,
         ):
             filtered += 1
             continue
@@ -175,6 +185,7 @@ def _extract_site(name: str, url: str) -> dict:
     t0 = time.time()
     intel = collect_page_intelligence(url)
     collect_time = time.time() - t0
+
     log.info(
         "Done in %.1fs | JSON-LD: %d | API: %d | testids: %d | cards: %d",
         collect_time,
@@ -188,10 +199,15 @@ def _extract_site(name: str, url: str) -> dict:
     full_html = intel.get("full_html", "")
     cleaned_check = clean_page_html(full_html) if full_html else ""
     _captcha_signals = [
-        "captcha", "are you a human", "verify you",
+        "captcha",
+        "are you a human",
+        "verify you",
         "unusual requests",
-        "access denied", "please verify", "bot detection",
+        "access denied",
+        "please verify",
+        "bot detection",
     ]
+
     _is_captcha = (
         any(s in full_html.lower() for s in _captcha_signals)
         if full_html
@@ -246,7 +262,11 @@ def _extract_site(name: str, url: str) -> dict:
     except Exception as e:
         log.error("LLM_ERROR: %s", e)
 
-        return {"name": name, "status": "LLM_ERROR", "error": str(e)}
+        return {
+            "name": name,
+            "status": "LLM_ERROR",
+            "error": str(e),
+        }
 
     log.info("LLM: %d chars, %.1fs", meta["response_chars"], elapsed)
 
@@ -274,14 +294,18 @@ def _extract_site(name: str, url: str) -> dict:
         if strategy == "json_ld":
             log.info(
                 "Extraction plan: %s",
-                json.dumps(plan.get("extraction", {}))[:300],
+                json.dumps(
+                    plan.get("extraction", {}),
+                )[:300],
             )
             jobs = execute_json_ld(intel, plan)
 
         elif strategy == "api_response":
             log.info(
                 "Extraction plan: %s",
-                json.dumps(plan.get("extraction", {}))[:300],
+                json.dumps(
+                    plan.get("extraction", {}),
+                )[:300],
             )
             jobs = execute_api_response(intel, plan)
 
@@ -325,15 +349,27 @@ def _extract_site(name: str, url: str) -> dict:
     descs = sum(1 for j in jobs if j.get("description"))
     log.info(
         "RESULT: %s -- %d jobs, %d titles, %d urls, %d salaries, %d descriptions",
-        status, total, titles,
-        urls, salaries, descs,
+        status,
+        total,
+        titles,
+        urls,
+        salaries,
+        descs,
     )
 
     for j in jobs[:3]:
-        log.info("  - %s | loc: %s | salary: %s",
-                 str(j.get("title") or "?")[:55],
-                 str(j.get("location") or "?")[:25],
-                 str(j.get("salary") or "-")[:20])
+        log.info(
+            "  - %s | loc: %s | salary: %s",
+            str(
+                j.get("title") or "?",
+            )[:55],
+            str(
+                j.get("location") or "?",
+            )[:25],
+            str(
+                j.get("salary") or "-",
+            )[:20],
+        )
 
     return {
         "name": name,
@@ -387,14 +423,17 @@ def build_scrape_targets(
                     "{query_encoded}",
                     quote_plus(query),
                 )
+
                 expanded_url = expanded_url.replace(
                     "{query}",
                     quote_plus(query),
                 )
+
                 expanded_url = expanded_url.replace(
                     "{location_encoded}",
                     quote_plus(default_location),
                 )
+
                 targets.append({
                     "name": site_name,
                     "url": expanded_url,
@@ -407,6 +446,7 @@ def build_scrape_targets(
                 "{location_encoded}",
                 quote_plus(default_location),
             )
+
             targets.append({
                 "name": site_name,
                 "url": expanded_url,
@@ -447,23 +487,33 @@ def _run_all(
             if jobs:
                 with conn.begin():
                     new, existing = _store_jobs_filtered(
-                        conn, jobs,
+                        conn,
+                        jobs,
                         target["name"],
                         r.get("strategy", "?"),
-                        accept_locs, reject_locs,
+                        accept_locs,
+                        reject_locs,
                     )
                 total_new += new
                 total_existing += existing
-                log.info("DB: +%d new, %d already existed", new, existing)
+                log.info(
+                    "DB: +%d new, %d already existed",
+                    new,
+                    existing,
+                )
 
         if workers > 1 and len(targets) > 1:
             # Parallel mode
             with ThreadPoolExecutor(
-                max_workers=min(workers, len(targets)),
+                max_workers=min(
+                    workers,
+                    len(targets),
+                ),
             ) as pool:
                 future_to_target = {
                     pool.submit(
-                        _run_one_site, target["name"],
+                        _run_one_site,
+                        target["name"],
                         target["url"],
                     ): target
                     for target in targets
@@ -482,7 +532,12 @@ def _run_all(
 
                 if target.get("query"):
                     label = f"{target['name']} [{target['query']}]"
-                log.info("[%d/%d] %s", i + 1, len(targets), label)
+                log.info(
+                    "[%d/%d] %s",
+                    i + 1,
+                    len(targets),
+                    label,
+                )
 
                 r = _run_one_site(target["name"], target["url"])
                 results.append(r)
@@ -500,10 +555,19 @@ def _run_all(
 
             else:
                 detail = r.get("error", "")[:60]
-            log.info("%-10s | %-25s | %s", r["status"], r["name"], detail)
+            log.info(
+                "%-10s | %-25s | %s",
+                r["status"],
+                r["name"],
+                detail,
+            )
 
         passed = sum(1 for r in results if r["status"] == "PASS")
-        log.info("%d/%d PASS", passed, len(results))
+        log.info(
+            "%d/%d PASS",
+            passed,
+            len(results),
+        )
 
         return {
             "total_new": total_new,
@@ -557,19 +621,24 @@ def run_smart_extract(
         for s in (sites or load_sites())
         if s.get("type") == "search"
     )
+
     static_sites = sum(
         1
         for s in (sites or load_sites())
         if s.get("type") != "search"
     )
+
     log.info(
         "Sites: %d searchable, %d static | Total targets: %d (workers=%d)",
-        search_sites, static_sites,
+        search_sites,
+        static_sites,
         len(targets),
         workers,
     )
 
     return _run_all(
-        targets, accept_locs, reject_locs,
+        targets,
+        accept_locs,
+        reject_locs,
         workers=workers,
     )

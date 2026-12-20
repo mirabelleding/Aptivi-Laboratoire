@@ -166,21 +166,27 @@ class LLMClient:
                 first.get("role") == "user"
                 and not first["content"].startswith("/no_think")
             ):
-                messages = [{
-                    "role": first["role"],
-                    "content": f"/no_think\n{first['content']}",
-                }] + messages[1:]
+                messages = [
+                    {
+                        "role": first["role"],
+                        "content": f"/no_think\n{first['content']}",
+                    },
+                ] + messages[1:]
 
         for attempt in range(_MAX_RETRIES):
             try:
                 # Route to native Gemini if we've already confirmed it's needed
                 if self._use_native_gemini:
                     return self._chat_native_gemini(
-                        messages, temperature, max_tokens,
+                        messages,
+                        temperature,
+                        max_tokens,
                     )
 
                 return self._chat_compat(
-                    messages, temperature, max_tokens,
+                    messages,
+                    temperature,
+                    max_tokens,
                 )
 
             except _GeminiCompatForbidden:
@@ -195,7 +201,9 @@ class LLMClient:
                 # Retry immediately with native — don't count as a rate-limit wait
                 try:
                     return self._chat_native_gemini(
-                        messages, temperature, max_tokens,
+                        messages,
+                        temperature,
+                        max_tokens,
                     )
 
                 except httpx.HTTPStatusError as native_exc:
@@ -238,7 +246,8 @@ class LLMClient:
                         "LLM rate limited (HTTP %s). Waiting %ds before retry %d/%d. "
                         "Tip: Gemini free tier = 15 RPM. Consider a paid account "
                         "or switching to a local model.",
-                        resp.status_code, wait,
+                        resp.status_code,
+                        wait,
                         attempt + 1,
                         _MAX_RETRIES,
                     )
@@ -252,6 +261,7 @@ class LLMClient:
                         _RATE_LIMIT_BASE_WAIT * (2 ** attempt),
                         60,
                     )
+
                     log.warning(
                         "LLM request timed out, retrying in %ds (attempt %d/%d)",
                         wait,
@@ -268,7 +278,12 @@ class LLMClient:
         """Convenience: single user prompt -> assistant response."""
 
         return self.chat(
-            [{"role": "user", "content": prompt}],
+            [
+                {
+                    "role": "user",
+                    "content": prompt,
+                },
+            ],
             **kwargs,
         )
 

@@ -9,38 +9,52 @@ from aptivi.automation.ai.agents.usage import (
 
 
 def test_codex_usage():
-    usage = normalize_usage("codex", {
-        "input_tokens": 124580,
-        "cached_input_tokens": 108320,
-        "output_tokens": 4820,
-        "reasoning_output_tokens": 1200,
-    })
+    usage = normalize_usage(
+        "codex",
+        {
+            "input_tokens": 124580,
+            "cached_input_tokens": 108320,
+            "output_tokens": 4820,
+            "reasoning_output_tokens": 1200,
+        },
+    )
+
     assert usage == TokenUsage(124580, 108320, 4820)
     assert usage.uncached_input_tokens == 16260
     assert usage.cache_hit_rate == pytest.approx(108320 / 124580)
 
 
 def test_claude_usage():
-    assert normalize_usage("claude", {
-        "input_tokens": 10,
-        "cache_read_input_tokens": 70,
-        "cache_creation_input_tokens": 20,
-        "output_tokens": 5,
-    }) == TokenUsage(100, 70, 5)
+    assert normalize_usage(
+        "claude",
+        {
+            "input_tokens": 10,
+            "cache_read_input_tokens": 70,
+            "cache_creation_input_tokens": 20,
+            "output_tokens": 5,
+        },
+    ) == TokenUsage(100, 70, 5)
 
 
 def test_missing_or_invalid_usage():
     assert (
         normalize_usage(
             "codex",
-            {"input_tokens": -1, "output_tokens": None},
+            {
+                "input_tokens": -1,
+                "output_tokens": None,
+            },
         )
         == TokenUsage()
     )
+
     assert (
         normalize_usage(
             "codex",
-            {"input_tokens": 10, "cached_input_tokens": 20},
+            {
+                "input_tokens": 10,
+                "cached_input_tokens": 20,
+            },
         )
         == TokenUsage(10, 10, 0)
     )
@@ -112,6 +126,7 @@ def test_claude_quota():
             "result": "You've hit your limit · resets 8pm",
         },
     )
+
     assert not is_usage_exhausted(
         "claude",
         {
@@ -140,6 +155,7 @@ def test_submission_risk():
     assert not may_have_submitted("playwright", "browser_navigate")
     assert not may_have_submitted("gmail", "check_recruitment_email")
     assert may_have_submitted("playwright", "browser_click")
+
     assert may_have_submitted("playwright", "browser_mouse_click_xy")
     assert may_have_submitted("playwright", "browser_run_code")
 
@@ -154,13 +170,18 @@ def test_dashboard_usage_aggregation():
     try:
         dashboard.init_worker(0)
         dashboard.init_worker(1)
-        dashboard.record_usage(0, TokenUsage(100000, 90000, 3000))
+        dashboard.record_usage(
+            0,
+            TokenUsage(100000, 90000, 3000),
+        )
+
         dashboard.record_usage(
             1,
             TokenUsage(24580, 18320, 1820),
             cost=0.25,
         )
         totals = dashboard.get_totals()
+
         assert totals["input_tokens"] == 124580
         assert totals["cached_input_tokens"] == 108320
         assert totals["uncached_input_tokens"] == 16260
@@ -188,14 +209,20 @@ def test_dashboard_layout():
 
     try:
         dashboard.init_worker(0)
-        dashboard.record_usage(0, TokenUsage(124580, 108320, 4820))
+        dashboard.record_usage(
+            0,
+            TokenUsage(124580, 108320, 4820),
+        )
         output = StringIO()
         Console(
             file=output,
             width=132,
             color_system=None,
-        ).print(dashboard.render_full())
+        ).print(
+            dashboard.render_full(),
+        )
         text = output.getvalue()
+
         assert "Cost" not in text
         assert "124,580" in text
         assert "86.9%" in text
@@ -204,6 +231,7 @@ def test_dashboard_layout():
             for line in text.splitlines()
             if "Token Usage" in line
         )
+
         assert "Application Summary" in row
         assert (
             row.index("Token Usage")

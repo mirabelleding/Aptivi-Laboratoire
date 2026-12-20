@@ -19,6 +19,7 @@ _JOB_ID = re.compile(
     r"(?:\d{3,}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
     re.I,
 )
+
 _JOB_SEGMENTS = {
     "job",
     "jobs",
@@ -73,7 +74,9 @@ def url_key(url):
         host in {"indeed.com", "www.indeed.com", "ca.indeed.com"}
         and p.path.rstrip("/") == "/viewjob"
     ):
-        jk = dict(parse_qsl(p.query)).get("jk", "")
+        jk = dict(
+            parse_qsl(p.query),
+        ).get("jk", "")
 
         return (
             "indeed:" + jk.casefold()
@@ -86,7 +89,9 @@ def url_key(url):
             parts[i].casefold() in _JOB_SEGMENTS
             and _JOB_ID.fullmatch(parts[i+1])
         )
-        for i in range(len(parts)-1)
+        for i in range(
+            len(parts)-1,
+        )
     ):
         return None
     query = [
@@ -99,17 +104,23 @@ def url_key(url):
     ]
 
     # Preserve unknown query parameters and their order; they may carry job identity.
-    return "direct:" + urlunsplit((
-        p.scheme,
-        p.netloc.lower(),
-        p.path,
-        urlencode(query),
-        "",
-    ))
+    return "direct:" + urlunsplit(
+        (
+            p.scheme,
+            p.netloc.lower(),
+            p.path,
+            urlencode(query),
+            "",
+        ),
+    )
 
 
 def candidate_keys(row):
-    own, apply = url_key(row.get("url")), url_key(row.get("application_url"))
+    own, apply = url_key(
+        row.get("url"),
+    ), url_key(
+        row.get("application_url"),
+    )
 
     if (
         own
@@ -188,7 +199,11 @@ def _representative_rank(row):
 
 def _groups(rows):
     """Union strong identifiers, refusing to bridge conflicting known ATS identities."""
-    parents = list(range(len(rows)))
+    parents = list(
+        range(
+            len(rows),
+        ),
+    )
     keys = [candidate_keys(row) for row in rows]
     ats_keys = [
         {
@@ -285,6 +300,7 @@ def refresh_canonical_jobs(conn: Connection) -> None:
                 "alias_count": len(members),
             }
         )
+
         aliases.extend(
             {
                 "job_id": row["job_id"],
@@ -304,6 +320,7 @@ def refresh_canonical_jobs(conn: Connection) -> None:
             canonical_vacancies.insert(),
             vacancies,
         )
+
         conn.execute(
             job_aliases.insert(),
             aliases,
@@ -342,6 +359,7 @@ def resolve_target(conn: Connection, target: str) -> str | None:
             == canonical_vacancies.c.representative_job_id,
         )
     )
+
     exact = conn.scalars(
         stmt.join(
             job_aliases,
@@ -350,12 +368,14 @@ def resolve_target(conn: Connection, target: str) -> str | None:
         )
         .join(
             job_state,
-            job_state.c.job_id == job_aliases.c.job_id
+            job_state.c.job_id == job_aliases.c.job_id,
         )
-        .where(or_(
-            job_state.c.url == target,
-            job_state.c.application_url == target,
-        ))
+        .where(
+            or_(
+                job_state.c.url == target,
+                job_state.c.application_url == target,
+            ),
+        )
         .distinct(),
     ).all()
 

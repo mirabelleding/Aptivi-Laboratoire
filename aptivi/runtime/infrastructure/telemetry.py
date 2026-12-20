@@ -123,9 +123,14 @@ def _connect() -> sqlite3.Connection:
 
 def initialize() -> None:
     """Create the independent database before launching parallel workers."""
-    config_paths.TELEMETRY_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    config_paths.TELEMETRY_DB_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
-    with closing(_connect()) as conn:
+    with closing(
+        _connect(),
+    ) as conn:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(_SCHEMA)
 
@@ -142,10 +147,12 @@ def initialize() -> None:
 
             if "workers" not in columns:
                 conn.execute("DROP VIEW attempt_usage")
-                conn.execute(_SCHEMA[
-                    _SCHEMA.index("CREATE VIEW IF NOT EXISTS attempt_usage AS"):
-                    _SCHEMA.index("CREATE VIEW IF NOT EXISTS run_usage AS")
-                ].strip())
+                conn.execute(
+                    _SCHEMA[
+                        _SCHEMA.index("CREATE VIEW IF NOT EXISTS attempt_usage AS"):
+                        _SCHEMA.index("CREATE VIEW IF NOT EXISTS run_usage AS")
+                    ].strip(),
+                )
             view_sql = conn.execute(
                 "SELECT sql FROM sqlite_master WHERE type = 'view' AND name = 'run_usage'"
             ).fetchone()[0]
@@ -166,13 +173,19 @@ def _write(
     """Commit immediately; instrumentation must never stop an application."""
 
     try:
-        with closing(_connect()) as conn, conn:
+        with closing(
+            _connect(),
+        ) as conn, conn:
             cursor = conn.execute(sql, parameters)
 
             return cursor.lastrowid
 
     except (
-        sqlite3.Error, OSError, ValueError, TypeError, OverflowError,
+        sqlite3.Error,
+        OSError,
+        ValueError,
+        TypeError,
+        OverflowError,
     ) as exc:
         logger.warning(
             "Telemetry write failed (%s)",
@@ -203,8 +216,13 @@ def start_run(
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                run_id, _now(), backend.name, backend.model,
-                workers, int(dry_run), int(config_settings.SIMPLIFY_ENABLED),
+                run_id,
+                _now(),
+                backend.name,
+                backend.model,
+                workers,
+                int(dry_run),
+                int(config_settings.SIMPLIFY_ENABLED),
                 git_version(),
             ),
         )
@@ -238,7 +256,8 @@ def start_attempt(
 
     try:
         identity = canonical_job_identity(
-            job.get("url"), job.get("application_url"),
+            job.get("url"),
+            job.get("application_url"),
         )
         ats = identity.partition(":")[0] if identity else None
 
@@ -250,8 +269,14 @@ def start_attempt(
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                run_id, worker_id, job["url"], job.get("title"),
-                job.get("site"), ats, job.get("fit_score"), _now(),
+                run_id,
+                worker_id,
+                job["url"],
+                job.get("title"),
+                job.get("site"),
+                ats,
+                job.get("fit_score"),
+                _now(),
             ),
         )
 
@@ -300,14 +325,22 @@ def record_usage_report(
 
     raw = raw_usage if isinstance(raw_usage, dict) else {}
     normalized = normalize_usage(backend, raw)
-    input_reported = _count(raw.get("input_tokens")) is not None
-    output = _count(raw.get("output_tokens"))
+    input_reported = _count(
+        raw.get("input_tokens"),
+    ) is not None
+    output = _count(
+        raw.get("output_tokens"),
+    )
+
     cache_key = (
         "cache_read_input_tokens"
         if backend == "claude"
         else "cached_input_tokens"
     )
-    cache_read = _count(raw.get(cache_key))
+
+    cache_read = _count(
+        raw.get(cache_key),
+    )
     # Preserve the existing Claude convention for omitted cache counters.
     cache_valid = cache_read is not None or (
         backend == "claude" and cache_key not in raw
@@ -317,6 +350,7 @@ def record_usage_report(
         or "cache_creation_input_tokens" not in raw
         or _count(raw["cache_creation_input_tokens"]) is not None
     )
+
     input_tokens = (
         _count(normalized.input_tokens)
         if (
@@ -338,10 +372,15 @@ def record_usage_report(
         if input_tokens is not None and cache_valid
         else None
     )
-    reasoning = _count(raw.get("reasoning_output_tokens"))
+
+    reasoning = _count(
+        raw.get("reasoning_output_tokens"),
+    )
 
     if reasoning is None:
-        reasoning = _count(raw.get("reasoning_tokens"))
+        reasoning = _count(
+            raw.get("reasoning_tokens"),
+        )
 
     cost = _cost(cost_usd)
     counters = {

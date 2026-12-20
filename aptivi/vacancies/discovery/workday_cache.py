@@ -11,8 +11,12 @@ from aptivi.vacancies.storage.schema import workday_detail_cache
 
 def identity(employer, job):
     return json.dumps(
-        [employer["base_url"], employer["tenant"],
-                           employer["site_id"], job["external_path"]],
+        [
+            employer["base_url"],
+            employer["tenant"],
+            employer["site_id"],
+            job["external_path"],
+        ],
         separators=(",", ":"),
     )
 
@@ -26,7 +30,10 @@ def signature(job):
 
 
 def load(
-    conn: Connection, employer: dict, job: dict, hours: float,
+    conn: Connection,
+    employer: dict,
+    job: dict,
+    hours: float,
 ) -> dict | None:
     if not hours:
         return None
@@ -44,14 +51,21 @@ def load(
 
 
 def save(
-    conn: Connection, employer: dict, job: dict, detail: dict,
+    conn: Connection,
+    employer: dict,
+    job: dict,
+    detail: dict,
 ) -> None:
-    stmt = insert(workday_detail_cache).values(
-        identity=identity(employer, job),
-        signature=signature(job),
-        fetched_at=time.time(),
-        detail=json.dumps(detail),
+    stmt = (
+        insert(workday_detail_cache)
+        .values(
+            identity=identity(employer, job),
+            signature=signature(job),
+            fetched_at=time.time(),
+            detail=json.dumps(detail),
+        )
     )
+
     conn.execute(
         stmt.on_conflict_do_update(
             index_elements=[workday_detail_cache.c.identity],

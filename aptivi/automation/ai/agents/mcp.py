@@ -145,15 +145,21 @@ def _make_codex_overrides(
 ) -> list[str]:
     """Build `codex exec -c` overrides for Playwright MCP."""
     args = build_playwright_override_args(cdp_port)
-    args.extend(build_screening_override_args())
+    args.extend(
+        build_screening_override_args(),
+    )
 
     if config_settings.SIMPLIFY_ENABLED:
-        args.extend(build_simplify_override_args(cdp_port))
+        args.extend(
+            build_simplify_override_args(cdp_port),
+        )
 
     if (
         os.getenv("APTIVI_GMAIL_ENABLED", "false").lower()
         == "true"
     ):
-        args.extend(build_gmail_override_args(mail_context))
+        args.extend(
+            build_gmail_override_args(mail_context),
+        )
 
     return args

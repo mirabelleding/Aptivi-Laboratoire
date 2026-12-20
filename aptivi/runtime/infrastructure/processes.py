@@ -28,7 +28,10 @@ def _kill_process_tree(pid: int) -> None:
             import os
 
             try:
-                os.killpg(os.getpgid(pid), _signal.SIGKILL)
+                os.killpg(
+                    os.getpgid(pid),
+                    _signal.SIGKILL,
+                )
 
             except (ProcessLookupError, PermissionError):
                 # Process already gone or owned by another user

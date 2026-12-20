@@ -15,11 +15,13 @@ console = get_console()
 
 def status(
     show_sources: bool = typer.Option(
-        False, "--show-sources",
+        False,
+        "--show-sources",
         help="Display job counts by discovery source.",
     ),
     min_score: int = typer.Option(
-        7, "--min-score",
+        7,
+        "--min-score",
         help="Minimum fit score for readiness counts.",
     ),
 ) -> None:
@@ -48,15 +50,22 @@ def status(
         "",
         style="bold sky_blue2",
     )
-    summary.add_row("Total jobs discovered", str(stats["total"]))
+
+    summary.add_row(
+        "Total jobs discovered",
+        str(stats["total"]),
+    )
+
     summary.add_row(
         "With full description",
         str(stats["with_description"]),
     )
+
     summary.add_row(
         "Pending enrichment",
         str(stats["pending_detail"]),
     )
+
     summary.add_row(
         "Enrichment errors",
         f"[red]{stats['detail_errors']}[/red]",
@@ -64,8 +73,15 @@ def status(
 
     summary.add_section()
     summary.add_row("Scoring", "", style="bold sky_blue2")
-    summary.add_row("Scored by LLM", str(stats["scored"]))
-    summary.add_row("Pending scoring", str(stats["unscored"]))
+    summary.add_row(
+        "Scored by LLM",
+        str(stats["scored"]),
+    )
+
+    summary.add_row(
+        "Pending scoring",
+        str(stats["unscored"]),
+    )
 
     summary.add_section()
     summary.add_row("Applications", "", style="bold sky_blue2")
@@ -120,7 +136,9 @@ def status(
         ]
 
         console.print()
-        console.print(Columns(distributions, padding=(0, 2)))
+        console.print(
+            Columns(distributions, padding=(0, 2)),
+        )
 
     if show_sources and stats["by_site"]:
         site_table = Table(
@@ -132,7 +150,10 @@ def status(
         site_table.add_column("Count", justify="right")
 
         for site, count in stats["by_site"]:
-            site_table.add_row(site or "Unknown", str(count))
+            site_table.add_row(
+                site or "Unknown",
+                str(count),
+            )
 
         console.print(site_table)
 

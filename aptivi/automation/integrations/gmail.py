@@ -30,7 +30,10 @@ class GmailMailboxMismatch(RuntimeError):
 
 def _save_token(credentials) -> None:
     private_directory(GMAIL_DIR)
-    private_write_text(GMAIL_TOKEN_PATH, credentials.to_json())
+    private_write_text(
+        GMAIL_TOKEN_PATH,
+        credentials.to_json(),
+    )
 
 
 def get_gmail_service(*, interactive: bool = False):
@@ -45,7 +48,9 @@ def get_gmail_service(*, interactive: bool = False):
 
         except (ValueError, OSError):
             if not interactive:
-                raise GmailAuthorizationRequired("Gmail authorization required.") from None
+                raise GmailAuthorizationRequired(
+                    "Gmail authorization required."
+                ) from None
 
     changed = False
 
@@ -56,7 +61,9 @@ def get_gmail_service(*, interactive: bool = False):
             and credentials.refresh_token
         ):
             try:
-                credentials.refresh(Request())
+                credentials.refresh(
+                    Request(),
+                )
                 changed = True
 
             except RefreshError:
@@ -73,7 +80,8 @@ def get_gmail_service(*, interactive: bool = False):
             changed = True
 
     service = build(
-        "gmail", "v1",
+        "gmail",
+        "v1",
         credentials=credentials,
         cache_discovery=False,
     )

@@ -17,6 +17,7 @@ _POLL = .25
 
 def elapsed_clock() -> float:
     """Return elapsed seconds, including system suspension."""
+
     if sys.platform == "darwin":
         return time.clock_gettime(time.CLOCK_MONOTONIC_RAW)
 
@@ -53,6 +54,7 @@ class ExecutionWatchdog:
         self.inactivity_timeout = inactivity_timeout
         self.tool_timeout = tool_timeout
         self.worker_id = worker_id
+
         self.clock = clock
         self.started_at = self.last_progress = clock()
         self.pending: dict[str, tuple[str, float]] = {}
@@ -75,7 +77,8 @@ class ExecutionWatchdog:
             elapsed = now - self.started_at
             idle = now - self.last_progress
             overdue = next((
-                name for name, started in self.pending.values()
+                name
+                for name, started in self.pending.values()
                 if now - started >= self.tool_timeout
             ), None)
 
@@ -98,7 +101,10 @@ class ExecutionWatchdog:
             logger.warning(
                 "Agent deadline exceeded: %s; elapsed=%.1fs; "
                 "inactivity=%.1fs; overdue_tool=%s",
-                reason, elapsed, idle, overdue or "none",
+                reason,
+                elapsed,
+                idle,
+                overdue or "none",
                 extra={"worker_id": self.worker_id},
             )
 
@@ -119,7 +125,11 @@ class ExecutionWatchdog:
             self.last_progress = self.clock()
 
     def tool(
-        self, call_id: str, name: str, *, started: bool,
+        self,
+        call_id: str,
+        name: str,
+        *,
+        started: bool,
     ) -> str | None:
         self.check()
         with self._lock:
@@ -153,6 +163,7 @@ class ExecutionWatchdog:
             while not self._reader_stop.is_set():
                 try:
                     queue.put(value, timeout=_POLL)
+
                     return
 
                 except Full:

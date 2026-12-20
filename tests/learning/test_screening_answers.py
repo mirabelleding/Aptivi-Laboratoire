@@ -36,16 +36,19 @@ class FakeEmbedder:
 def bank(tmp_path):
     path = tmp_path / 'learning' / 'EXPERIENCE_ANSWERS.md'
     path.parent.mkdir()
-    path.write_text(append_answer(
+    path.write_text(
         append_answer(
-            HEADER, 'Python',
-            'Describe Python experience?',
-            ANSWER,
+            append_answer(
+                HEADER,
+                'Python',
+                'Describe Python experience?',
+                ANSWER,
+            ),
+            'SQL',
+            'Describe SQL experience?',
+            'My exact SQL answer.',
         ),
-        'SQL',
-        'Describe SQL experience?',
-        'My exact SQL answer.',
-    ))
+    )
 
     return path
 
@@ -56,16 +59,20 @@ def test_preserves_multiline_and_excludes_reference_notes(bank):
         + '\n## Reference notes\n\n- Not an answer.\n'
     )
     entries = parse_answers(text)
+
     assert len(entries) == 2
     assert entries[0].answer == ANSWER
+
     assert append_answer(
-        text, 'Python',
+        text,
+        'Python',
         'Describe Python experience?',
         ANSWER,
     ) == text
     with pytest.raises(ValueError, match='different answer'):
         append_answer(
-            text, 'Python',
+            text,
+            'Python',
             'Describe Python experience?',
             'Changed',
         )
@@ -78,11 +85,13 @@ def test_dense_ranking_persistent_cache_and_source_edits(
     model = FakeEmbedder()
     search = SemanticRetriever(tmp_path, encoder=model)
     result = search.search('Backend programming skills?')
+
     assert result['method'] == 'cosine'
     assert result['candidates'][0]['answer'] == ANSWER
     assert len(model.batches) == 1
     second = FakeEmbedder()
     search = SemanticRetriever(tmp_path, encoder=second)
+
     assert (
         search.search('Backend programming skills?')['candidates'][0]['answer']
         == ANSWER
@@ -91,18 +100,22 @@ def test_dense_ranking_persistent_cache_and_source_edits(
     bank.write_text(
         bank.read_text().replace(ANSWER, 'Revised exact answer.'),
     )
+
     assert (
         search.search('Backend programming skills?')['candidates'][0]['answer']
         == 'Revised exact answer.'
     )
+
     assert not second.batches  # Answer edits don't change the question embedding.
     bank.write_text(
         append_answer(
-            HEADER, 'New Python',
+            HEADER,
+            'New Python',
             'Explain Python projects?',
             'New answer.',
         ),
     )
+
     assert (
         search.search('Backend programming skills?')['candidates'][0]['answer']
         == 'New answer.'
@@ -129,14 +142,20 @@ def test_exact_and_lexical_search_do_not_need_model(tmp_path, bank):
     class Broken(FakeEmbedder):
         def query(self, text):
             raise RuntimeError('private data must not leak')
-    search = SemanticRetriever(tmp_path, encoder=Broken())
+    search = SemanticRetriever(
+        tmp_path,
+        encoder=Broken(),
+    )
+
     assert (
         search.search('Describe Python experience?')['candidates'][0]['answer']
         == ANSWER
     )
     result = search.search('Python projects')
+
     assert result['fallback_reason'] == 'RuntimeError'
     assert result['method'] == 'lexical'
+
     assert result['candidates'][0]['answer'] == ANSWER
     assert search.search('astronomy')['candidates'] == []
     assert 'private data' not in str(result)
@@ -159,6 +178,7 @@ def test_model_change_reembeds(tmp_path, bank):
     second = FakeEmbedder()
     second.key = 'fake:v2'
     SemanticRetriever(tmp_path, encoder=second).search('programming')
+
     assert len(second.batches) == 1
 
 
@@ -173,13 +193,16 @@ def test_mcp_config_for_both_backends(monkeypatch, tmp_path):
     monkeypatch.setattr(config_settings, 'SIMPLIFY_ENABLED', False)
     monkeypatch.setenv('APTIVI_GMAIL_ENABLED', 'false')
     server = _make_mcp_config(9222)['mcpServers']['screening']
+
     assert server['args'] == [
         '-m',
         'aptivi.automation.integrations.screening_mcp',
     ]
     assert server['env']['APTIVI_DIR'] == str(tmp_path)
     args = _make_codex_overrides(9222)
+
     assert any('mcp_servers.screening.args=' in arg for arg in args)
+
     assert any(
         'mcp_servers.screening.env.APTIVI_DIR=' in arg
         for arg in args

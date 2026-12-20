@@ -41,13 +41,16 @@ def status_db(tmp_path, monkeypatch):
         with db.engine.begin() as conn:
             for url, score, status, applied, attempts in rows:
                 job_id = conn.execute(
-                    jobs.insert().values(
+                    jobs.insert()
+                    .values(
                         url=url,
                         is_active=int(url != "inactive"),
                     ),
                 ).inserted_primary_key[0]
+
                 conn.execute(
-                    enrichment.insert().values(
+                    enrichment.insert()
+                    .values(
                         job_id=job_id,
                         full_description="description",
                     ),
@@ -55,7 +58,8 @@ def status_db(tmp_path, monkeypatch):
 
                 if score is not None:
                     conn.execute(
-                        scores.insert().values(
+                        scores.insert()
+                        .values(
                             job_id=job_id,
                             fit_score=score,
                         ),
@@ -63,7 +67,8 @@ def status_db(tmp_path, monkeypatch):
 
                 if status or applied or attempts:
                     conn.execute(
-                        applications.insert().values(
+                        applications.insert()
+                        .values(
                             job_id=job_id,
                             apply_status=status,
                             applied_at=applied,
@@ -79,6 +84,7 @@ def status_db(tmp_path, monkeypatch):
 
 def test_dynamic_application_counts(status_db):
     stats = database.get_stats(status_db)
+
     assert stats["application_counts"] == {
         "applied": 1,
         "custom_status": 1,
@@ -89,10 +95,12 @@ def test_dynamic_application_counts(status_db):
     }
     assert stats["human_required"] == 1
     assert stats["manual"] == 1
+
     assert stats["applied"] == 2
     assert stats["total"] == 14
     assert stats["canonical_total"] == 13
     assert stats["duplicate_records"] == 1
+
     assert stats["active_vacancies"] == 12
     assert stats["with_description"] == 14
     assert stats["scored"] == 13
@@ -104,6 +112,7 @@ def test_dynamic_application_counts(status_db):
         (7, 1),
         (6, 1),
     ]
+
     assert stats["applied_score_distribution"] == [
         (9, 2),
         (8, 0),
@@ -139,8 +148,10 @@ def test_default_threshold(status_db):
 def test_attempt_counter_does_not_define_readiness(status_db):
     before = database.get_stats(status_db)
     status_db.execute(
-        applications.update().values(apply_attempts=100),
+        applications.update()
+        .values(apply_attempts=100),
     )
+
     assert database.get_stats(status_db) == before
 
 
@@ -151,6 +162,7 @@ def test_reset_reflected_immediately(status_db):
         .values(apply_status=None),
     )
     stats = database.get_stats(status_db)
+
     assert "human_required" not in stats["application_counts"]
     assert stats["human_required"] == 0
     assert stats["ready_to_apply"] == 4
@@ -163,6 +175,7 @@ def test_employer_exclusion_through_alias(status_db):
         .values(employer="Excluded Employer"),
     )
     stats = database.get_stats(status_db)
+
     assert stats["excluded_by_employer"] == 1
     assert stats["ready_to_apply"] == 2
     assert stats["total"] == 14

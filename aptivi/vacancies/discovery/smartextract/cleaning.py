@@ -54,7 +54,10 @@ def clean_card_html(html: str) -> str:
         for attr, val in list(tag.attrs.items()):
             if (
                 attr in _ALLOWED_ATTRS
-                or any(attr.startswith(p) for p in _ALLOWED_PREFIXES)
+                or any(
+                    attr.startswith(p)
+                    for p in _ALLOWED_PREFIXES
+                )
             ):
                 new_attrs[attr] = val
 
@@ -64,6 +67,7 @@ def clean_card_html(html: str) -> str:
                     if isinstance(val, list)
                     else val.split()
                 )
+
                 kept = [
                     c
                     for c in classes
@@ -84,13 +88,22 @@ def clean_page_html(html: str, max_chars: int = 150_000) -> str:
     main = soup.find("main") or soup.find(attrs={"role": "main"})
 
     if main and len(str(main)) > 1000:
-        soup = BeautifulSoup(str(main), "html.parser")
+        soup = BeautifulSoup(
+            str(main),
+            "html.parser",
+        )
 
     for tag in soup.find_all([
-        "script", "style", "svg",
-        "noscript", "iframe",
-        "link", "meta", "head",
-        "footer", "nav",
+        "script",
+        "style",
+        "svg",
+        "noscript",
+        "iframe",
+        "link",
+        "meta",
+        "head",
+        "footer",
+        "nav",
     ]):
         tag.decompose()
 
@@ -100,7 +113,10 @@ def clean_page_html(html: str, max_chars: int = 150_000) -> str:
         for attr, val in list(tag.attrs.items()):
             if (
                 attr in _ALLOWED_ATTRS
-                or any(attr.startswith(p) for p in _ALLOWED_PREFIXES)
+                or any(
+                    attr.startswith(p)
+                    for p in _ALLOWED_PREFIXES
+                )
             ):
                 new_attrs[attr] = val
 
@@ -110,6 +126,7 @@ def clean_page_html(html: str, max_chars: int = 150_000) -> str:
                     if isinstance(val, list)
                     else val.split()
                 )
+
                 kept = [
                     c
                     for c in classes

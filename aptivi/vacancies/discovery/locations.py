@@ -21,6 +21,7 @@ _ALIASES = {
     "asia pacific": r"asia(?: pacific)?|apac",
     "latin america": r"latin america|latam",
 }
+
 _NORMAL = {
     "ca":"canada",
     "us":"united states",
@@ -28,14 +29,17 @@ _NORMAL = {
     "uk":"united kingdom",
     "gb":"united kingdom",
 }
+
 _REMOTE = re.compile(
     r"\b(remote|distributed|work from home|wfh|worldwide|anywhere)\b",
     re.I,
 )
+
 _PHYSICAL = re.compile(
     r"\b(hybrid|on[ -]?site|in[ -]?office)\b",
     re.I,
 )
+
 _GLOBAL = re.compile(
     r"\b(worldwide|global(?:ly)?|anywhere|work from anywhere)\b",
     re.I,
@@ -45,24 +49,30 @@ _GLOBAL = re.compile(
 def _match(text, pattern):
     return re.search(
         r"(?<!\w)(?:" + pattern + r")(?!\w)",
-        text, re.I,
+        text,
+        re.I,
     ) is not None
 
 
 def _literal(text, pattern):
     pattern = pattern.strip()
 
-    return bool(pattern) and _match(text, re.escape(pattern))
+    return bool(pattern) and _match(
+        text,
+        re.escape(pattern),
+    )
 
 
 def is_fully_remote(location: str | None) -> bool:
     """Recognize explicit fully remote metadata, excluding hybrid/onsite roles."""
 
-    return bool((
-        location
-        and _REMOTE.search(location)
-        and not _PHYSICAL.search(location)
-    ))
+    return bool(
+        (
+            location
+            and _REMOTE.search(location)
+            and not _PHYSICAL.search(location)
+        ),
+    )
 
 
 def remote_allowed(location: str | None, search: dict) -> bool:
@@ -98,11 +108,17 @@ def location_matches(location, search):
             not any(_literal(location,p) for p in reject)
             and ((
                 not accept
-                or any(_literal(location,p) for p in physical)
+                or any(
+                    _literal(location,p)
+                    for p in physical
+                )
             ))
         )
     targets = {
-        _NORMAL.get(c.casefold().strip(), c.casefold().strip())
+        _NORMAL.get(
+            c.casefold().strip(),
+            c.casefold().strip(),
+        )
         for c in search.get("ats_remote_countries", [])
     }
 
@@ -112,7 +128,10 @@ def location_matches(location, search):
             not any(_literal(location,p) for p in reject)
             and ((
                 not accept
-                or any(_literal(location,p) for p in accept)
+                or any(
+                    _literal(location,p)
+                    for p in accept
+                )
             ))
         )
 
@@ -121,7 +140,10 @@ def location_matches(location, search):
             location,
             (
                 r"(?:except|excluding|not\s+available\s+in|no)\s+(?:"
-                + _ALIASES.get(target,re.escape(target))
+                + _ALIASES.get(
+                    target,
+                    re.escape(target),
+                )
                 + r")"
             ),
         ):
@@ -145,7 +167,13 @@ def location_matches(location, search):
             return False
 
     if any(
-        _match(location, _ALIASES.get(target, re.escape(target)))
+        _match(
+            location,
+            _ALIASES.get(
+                target,
+                re.escape(target),
+            ),
+        )
         for target in targets
     ):
         return True

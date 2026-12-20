@@ -26,7 +26,9 @@ def installed_git_commit() -> str | None:
         vcs = data.get("vcs_info") if isinstance(data, dict) else None
 
         if isinstance(vcs, dict) and vcs.get("vcs") == "git":
-            return _valid_commit(vcs.get("commit_id"))
+            return _valid_commit(
+                vcs.get("commit_id"),
+            )
 
     except (PackageNotFoundError, OSError, ValueError):
         pass
@@ -52,13 +54,17 @@ def checkout_git_version(root: Path) -> str | None:
         return None
 
     try:
-        commit = _valid_commit(_git(root, "rev-parse", "HEAD"))
+        commit = _valid_commit(
+            _git(root, "rev-parse", "HEAD"),
+        )
 
         if commit is None:
             return None
 
         dirty = _git(
-            root, "status", "--porcelain",
+            root,
+            "status",
+            "--porcelain",
             "--untracked-files=normal",
         )
 

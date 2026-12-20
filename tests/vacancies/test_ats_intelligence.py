@@ -27,24 +27,32 @@ def test_country_aware_remote():
     }
 
     for loc in (
-        "Remote - Canada", "Toronto | Remote",
+        "Remote - Canada",
+        "Toronto | Remote",
         "Remote - Canada and United States",
-        "Worldwide", "North America Remote", "Toronto Hybrid",
+        "Worldwide",
+        "North America Remote",
+        "Toronto Hybrid",
     ):
         assert location_matches(loc, cfg), loc
 
     for loc in (
         "Remote US",
         "Remote - California",
-        "Remote Australia", "Remote",
+        "Remote Australia",
+        "Remote",
         "Remote except Canada",
         "Remote Canada - US only",
         "Hybrid San Francisco",
     ):
         assert not location_matches(loc, cfg), loc
+
     assert location_matches(
         "Remote",
-        {**cfg, "ats_allow_unscoped_remote": True},
+        {
+            **cfg,
+            "ats_allow_unscoped_remote": True,
+        },
     )
 
 
@@ -56,6 +64,7 @@ def test_provider_timestamps():
     )
     assert timestamp("2026-12-01") is None
     assert fresh_enough({}, 24)
+
     assert not fresh_enough(
         {"posted_at":"2026-12-01T00:00:00+00:00"},
         24,
@@ -85,13 +94,19 @@ def crawl(conn, rows, matches):
         conn.exec_driver_sql("BEGIN IMMEDIATE")
 
         return reconcile_snapshot(
-            conn, rows, matches, "Acme", "greenhouse", "acme",
+            conn,
+            rows,
+            matches,
+            "Acme",
+            "greenhouse",
+            "acme",
         )
 
 
 def test_snapshot_lifecycle_and_failure(conn, posting):
     c = jobs.c
     state = select(c.is_active, c.ats_missing_count, c.closed_at)
+
     assert crawl(conn, [posting], [posting]) == (1, 0)
     assert crawl(conn, [posting], []) == (0, 0)
 
@@ -102,8 +117,13 @@ def test_snapshot_lifecycle_and_failure(conn, posting):
 
     with conn.begin():
         record_health(
-            conn, "greenhouse", "acme", "Acme", error="HTTP 429",
+            conn,
+            "greenhouse",
+            "acme",
+            "Acme",
+            error="HTTP 429",
         )
+
         assert conn.execute(state).one() == (1, 1, None)
         assert conn.scalar(
             select(ats_board_health.c.consecutive_failures),
@@ -113,6 +133,7 @@ def test_snapshot_lifecycle_and_failure(conn, posting):
 
     with conn.begin():
         active, count, closed = conn.execute(state).one()
+
         assert (active, count) == (0, 2)
         assert closed is not None
 
@@ -127,33 +148,48 @@ def test_snapshot_lifecycle_and_failure(conn, posting):
 
 @pytest.mark.parametrize("fit_score", [None, 0, 8])
 def test_snapshot_refresh_preserves_scored_description(
-    conn, posting, fit_score,
+    conn,
+    posting,
+    fit_score,
 ):
     assert crawl(conn, [posting], [posting]) == (1, 0)
 
     with conn.begin():
-        job_id = conn.scalar(select(jobs.c.job_id))
+        job_id = conn.scalar(
+            select(jobs.c.job_id),
+        )
 
         if fit_score is not None:
-            conn.execute(scores.insert().values(
-                job_id=job_id, fit_score=fit_score,
-            ))
-        old = conn.execute(select(job_state)).mappings().one()
+            conn.execute(
+                scores.insert()
+                .values(
+                    job_id=job_id,
+                    fit_score=fit_score,
+                ),
+            )
+        old = conn.execute(
+            select(job_state),
+        ).mappings().one()
 
     changed = {
         **posting,
         "full_description": "changed",
         "application_url": posting["application_url"] + "/apply",
     }
+
     assert crawl(conn, [changed], [changed]) == (0, 1)
 
     with conn.begin():
-        row = conn.execute(select(job_state)).mappings().one()
+        row = conn.execute(
+            select(job_state),
+        ).mappings().one()
+
         assert row["job_id"] == job_id
         assert row["fit_score"] == fit_score
         assert row["full_description"] == (
             "changed" if fit_score is None else "first"
         )
+
         assert row["detail_scraped_at"] == old["detail_scraped_at"]
         assert row["application_url"] == changed["application_url"]
 
@@ -172,6 +208,12 @@ def test_snapshot_failure_rolls_back_all_stage_writes(conn, posting):
         crawl(conn, [posting, malformed], [posting, malformed])
 
     with conn.begin():
-        assert conn.execute(select(jobs)).all() == []
-        assert conn.execute(select(enrichment)).all() == []
-        assert conn.execute(select(ats_board_health)).all() == []
+        assert conn.execute(
+            select(jobs),
+        ).all() == []
+        assert conn.execute(
+            select(enrichment),
+        ).all() == []
+        assert conn.execute(
+            select(ats_board_health),
+        ).all() == []

@@ -18,7 +18,11 @@ def fetch_board(slug: str, meta: dict) -> list[dict]:
     for offset in range(0, 100000, page_size):
         page = fetch_json(
             f"https://{host}/v0/postings/{slug}",
-            {"mode": "json", "skip": offset, "limit": page_size},
+            {
+                "mode": "json",
+                "skip": offset,
+                "limit": page_size,
+            },
         )
 
         if not isinstance(page, list):
@@ -47,24 +51,40 @@ def fetch_board(slug: str, meta: dict) -> list[dict]:
             *(cats.get("allLocations") or []),
             posting.get("workplaceType"),
         ]
+
         location = " | ".join(
             dict.fromkeys(loc for loc in locations if loc),
         )
-        parts = [plain_text(posting.get("description"))]
+        parts = [
+            plain_text(
+                posting.get("description"),
+            ),
+        ]
 
         for section in posting.get("lists") or []:
             parts += [
-                plain_text(section.get("text")),
-                plain_text(section.get("content")),
+                plain_text(
+                    section.get("text"),
+                ),
+                plain_text(
+                    section.get("content"),
+                ),
             ]
-        parts.append(plain_text(posting.get("additional")))
+        parts.append(
+            plain_text(
+                posting.get("additional"),
+            ),
+        )
+
         job = normalized_job(
             posting.get("text"),
             location,
             "\n".join(p for p in parts if p),
             posting.get("hostedUrl"),
             posting.get("applyUrl"),
-            posted_at=timestamp(posting.get("createdAt")),
+            posted_at=timestamp(
+                posting.get("createdAt"),
+            ),
         )
 
         if not job:

@@ -39,10 +39,14 @@ def fetch_board(slug: str, meta: dict) -> list[dict]:
         job = normalized_job(
             posting.get("title"),
             (posting.get("location") or {}).get("name"),
-            plain_text(posting.get("content")),
+            plain_text(
+                posting.get("content"),
+            ),
             url or canonical_url,
             canonical_url,
-            source_updated_at=timestamp(posting.get("updated_at")),
+            source_updated_at=timestamp(
+                posting.get("updated_at"),
+            ),
         )
 
         if not job:
@@ -59,6 +63,8 @@ def run_greenhouse_discovery(
     workers: int = 1,
 ) -> dict:
     return run_ats_crawl(
-        "greenhouse", fetch_board, employers,
+        "greenhouse",
+        fetch_board,
+        employers,
         workers,
     )

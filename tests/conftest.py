@@ -21,6 +21,7 @@ def pipeline_db(tmp_path, monkeypatch):
         "load_search_config",
         dict,
     )
+
     monkeypatch.setattr(
         config_loaders,
         "load_blocked_sites",
@@ -54,6 +55,7 @@ def seed_job(pipeline_db):
                 )
                 .returning(jobs.c.job_id),
             ).scalar_one()
+
             conn.execute(
                 enrichment.insert()
                 .values(

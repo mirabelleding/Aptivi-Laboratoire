@@ -99,13 +99,21 @@ def resolve_json_path(data, path: str):
         elif isinstance(current, dict):
             return current.get(
                 "name",
-                current.get("text", str(current)[:100]),
+                current.get(
+                    "text",
+                    str(current)[:100],
+                ),
             )
 
         elif isinstance(current, list):
             if current and isinstance(current[0], dict):
                 return ", ".join(
-                    str(item.get("name", item.get("text", "")))
+                    str(
+                        item.get(
+                            "name",
+                            item.get("text", ""),
+                        ),
+                    )
                     for item in current[:3]
                 )
 
@@ -131,8 +139,12 @@ def execute_json_ld(intel: dict, plan: dict) -> list[dict]:
         job: dict = {}
 
         for field in [
-            "title", "salary", "description",
-            "location", "url", "employer",
+            "title",
+            "salary",
+            "description",
+            "location",
+            "url",
+            "employer",
         ]:
             path = ext.get(field)
 
@@ -141,7 +153,9 @@ def execute_json_ld(intel: dict, plan: dict) -> list[dict]:
                 continue
             job[field] = resolve_json_path(entry, path)
         job["employer"] = (
-            employer_name(entry.get("hiringOrganization"))
+            employer_name(
+                entry.get("hiringOrganization"),
+            )
             or job.get("employer")
         )
         jobs.append(job)
@@ -175,7 +189,8 @@ def execute_api_response(intel: dict, plan: dict) -> list[dict]:
     if not isinstance(items, list):
         log.warning(
             "items_path '%s' did not resolve to a list (got %s)",
-            items_path, type(items).__name__,
+            items_path,
+            type(items).__name__,
         )
 
         return []
@@ -188,8 +203,12 @@ def execute_api_response(intel: dict, plan: dict) -> list[dict]:
         job: dict = {}
 
         for field in [
-            "title", "salary", "description",
-            "location", "url", "employer",
+            "title",
+            "salary",
+            "description",
+            "location",
+            "url",
+            "employer",
         ]:
             path = ext.get(field)
 
@@ -266,7 +285,10 @@ def execute_css_selectors(intel: dict) -> tuple[dict, list[dict]]:
 
         return selectors, []
 
-    log.info("Matched %d cards", len(cards))
+    log.info(
+        "Matched %d cards",
+        len(cards),
+    )
 
     jobs: list[dict] = []
 
@@ -274,8 +296,12 @@ def execute_css_selectors(intel: dict) -> tuple[dict, list[dict]]:
         job: dict = {}
 
         for field in [
-            "title", "salary", "description",
-            "location", "url", "employer",
+            "title",
+            "salary",
+            "description",
+            "location",
+            "url",
+            "employer",
         ]:
             sel = selectors.get(field)
 

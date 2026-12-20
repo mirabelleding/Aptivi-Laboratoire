@@ -48,7 +48,10 @@ def mailbox_status() -> dict:
         }
 
     except Exception:
-        return {"status": "gmail_unavailable", "authenticated": False}
+        return {
+            "status": "gmail_unavailable",
+            "authenticated": False,
+        }
 
 
 def check_recruitment_email() -> dict:
@@ -104,7 +107,10 @@ def check_recruitment_email() -> dict:
         }
 
     except Exception:
-        return {"status": "gmail_unavailable", "matching_messages": 0}
+        return {
+            "status": "gmail_unavailable",
+            "matching_messages": 0,
+        }
 
 
 def check_test_email() -> dict:
@@ -114,7 +120,8 @@ def check_test_email() -> dict:
 
     result = messages.list(
         userId="me",
-        q='from:me to:me subject:"Aptivi MCP Test" newer_than:1d -in:trash', # handling of employer's email in spam
+        # handling of employer's email in spam
+        q='from:me to:me subject:"Aptivi MCP Test" newer_than:1d -in:trash',
         includeSpamTrash=True,
         maxResults=20,
     ).execute()
@@ -169,7 +176,9 @@ def _decode_message(raw: str) -> dict:
     message = BytesParser(policy=policy.default).parsebytes(decoded)
     result = {
         "headers": {
-            name.lower(): str(message.get(name, ""))
+            name.lower(): str(
+                message.get(name, ""),
+            )
             for name in _HEADERS
         },
     }
@@ -198,7 +207,11 @@ def search_emails(
         raise ValueError("limit must be between 1 and 50.")
 
     messages = _mail_service().users().messages()
-    params = {"userId": "me", "q": query, "maxResults": limit}
+    params = {
+        "userId": "me",
+        "q": query,
+        "maxResults": limit,
+    }
 
     if page_token:
         params["pageToken"] = page_token
@@ -213,6 +226,7 @@ def search_emails(
             format="metadata",
             metadataHeaders=list(_HEADERS),
         ).execute()
+
         headers = {
             header["name"].lower(): header["value"]
             for header in message.get("payload", {}).get(
@@ -220,6 +234,7 @@ def search_emails(
                 [],
             )
         }
+
         results.append({
             "id": item["id"],
             "thread_id": item.get("threadId"),

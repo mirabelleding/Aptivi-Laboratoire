@@ -154,8 +154,11 @@ def collect_page_intelligence(
         try:
             body = response.text()
             data = _structured_response(
-                rurl, response.status, kind,
-                ct, body,
+                rurl,
+                response.status,
+                kind,
+                ct,
+                body,
             )
 
             if data is not None:
@@ -204,7 +207,9 @@ def collect_page_intelligence(
             'script[type="application/ld+json"]',
         ):
             try:
-                data = json.loads(el.inner_text())
+                data = json.loads(
+                    el.inner_text(),
+                )
                 intel["json_ld"].append(data)
 
             except Exception:
@@ -215,7 +220,9 @@ def collect_page_intelligence(
 
         if next_data:
             try:
-                intel["next_data"] = json.loads(next_data.inner_text())
+                intel["next_data"] = json.loads(
+                    next_data.inner_text(),
+                )
 
             except Exception:
                 pass
@@ -378,10 +385,14 @@ def collect_page_intelligence(
                                 ):
                                     info[f"first_item.{subkey}"] = {
                                         "count": len(subval),
-                                        "first_item_keys": list(subval[0].keys())[:15],
+                                        "first_item_keys": list(
+                                            subval[0].keys(),
+                                        )[:15],
                                         "first_item_sample": {
                                             k: str(v)[:100]
-                                            for k, v in list(subval[0].items())[:8]
+                                            for k, v in list(
+                                                subval[0].items(),
+                                            )[:8]
                                         },
                                     }
 
@@ -391,7 +402,9 @@ def collect_page_intelligence(
                                         "keys": list(subval.keys())[:15],
                                         "sample": {
                                             k: str(v)[:150]
-                                            for k, v in list(subval.items())[:8]
+                                            for k, v in list(
+                                                subval.items(),
+                                            )[:8]
                                         },
                                     }
                             summary[f"nested_{path}"] = info
@@ -478,6 +491,7 @@ def judge_api_responses(api_responses: list[dict]) -> list[dict]:
             verdict = extract_json(raw)
             is_relevant = verdict.get("relevant", False)
             reason = verdict.get("reason", "?")
+
             log.info(
                 "Judge: %s -> %s (%s)",
                 resp.get("url", "?")[:80],

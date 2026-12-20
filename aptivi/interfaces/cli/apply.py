@@ -20,68 +20,88 @@ console = get_console()
 
 def apply(
     limit: Optional[int] = typer.Option(
-        None, "--limit", "-l",
+        None,
+        "--limit",
+        "-l",
         min=1,
         help="Maximum application attempts. Defaults to unlimited.",
     ),
     workers: int = typer.Option(
-        1, "--workers", "-w",
+        1,
+        "--workers",
+        "-w",
         help="Number of parallel browser workers.",
     ),
     min_score: int = typer.Option(
-        7, "--min-score",
+        7,
+        "--min-score",
         help="Minimum fit score for job selection.",
     ),
     model: Optional[str] = typer.Option(
-        None, "--model", "-m",
+        None,
+        "--model",
+        "-m",
         help="Agent model name. Defaults depend on backend.",
     ),
     agent: str = typer.Option(
-        "auto", "--agent",
+        "auto",
+        "--agent",
         help="Auto-apply backend: auto, claude, or codex.",
     ),
     continuous: bool = typer.Option(
-        False, "--continuous", "-c",
+        False,
+        "--continuous",
+        "-c",
         help="Run forever, polling for new jobs.",
     ),
     dry_run: bool = typer.Option(
-        False, "--dry-run",
+        False,
+        "--dry-run",
         help="Preview actions without submitting.",
     ),
     headless: bool = typer.Option(
-        False, "--headless",
+        False,
+        "--headless",
         help="Run browsers in headless mode.",
     ),
     show_log: bool = typer.Option(
-        False, "--show-log",
+        False,
+        "--show-log",
         help="Display terminal logging output.",
     ),
     url: Optional[str] = typer.Option(
-        None, "--url",
+        None,
+        "--url",
         help="Apply to a specific job URL.",
     ),
     gen: bool = typer.Option(
-        False, "--gen",
+        False,
+        "--gen",
         help="Generate a private diagnostic prompt with reusable credentials omitted.",
     ),
     mark_applied: Optional[str] = typer.Option(
-        None, "--mark-applied",
+        None,
+        "--mark-applied",
         help="Manually mark a job URL as applied.",
     ),
     mark_failed: Optional[str] = typer.Option(
-        None, "--mark-failed",
+        None,
+        "--mark-failed",
         help="Manually mark a job URL as failed (provide URL).",
     ),
     fail_reason: Optional[str] = typer.Option(
-        None, "--fail-reason",
+        None,
+        "--fail-reason",
         help="Reason for --mark-failed.",
     ),
     reset_failed: bool = typer.Option(
-        False, "--reset-failed",
+        False,
+        "--reset-failed",
         help="Reset all failed jobs for retry.",
     ),
     save_page: bool = typer.Option(
-        False, "--save-page",
+        False,
+        "--save-page",
         help="Save the final application review page for diagnostics.",
     ),
 ) -> None:
@@ -176,7 +196,7 @@ def apply(
         console.print(
             str(exc),
             style="red",
-            markup=False
+            markup=False,
         )
         raise typer.Exit(code=1) from None
 

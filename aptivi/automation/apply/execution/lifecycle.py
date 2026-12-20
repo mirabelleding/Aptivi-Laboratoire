@@ -34,16 +34,25 @@ def application_run_lock(app_dir: Path) -> Iterator[None]:
             if os.name == "nt":
                 import msvcrt
 
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                msvcrt.locking(
+                    lock.fileno(),
+                    msvcrt.LK_NBLCK,
+                    1,
+                )
 
             else:
                 import fcntl
 
-                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(
+                    lock.fileno(),
+                    fcntl.LOCK_EX | fcntl.LOCK_NB,
+                )
 
         except OSError as exc:
             if exc.errno not in {
-                errno.EACCES, errno.EAGAIN, errno.EDEADLK,
+                errno.EACCES,
+                errno.EAGAIN,
+                errno.EDEADLK,
             }:
                 raise
 
@@ -58,7 +67,8 @@ def application_run_lock(app_dir: Path) -> Iterator[None]:
 def initialize_worker_logs(log_dir: Path, workers: int) -> None:
     for worker_id in range(workers):
         with private_append(
-            log_dir / f"worker-{worker_id}.log", buffering=1,
+            log_dir / f"worker-{worker_id}.log",
+            buffering=1,
         ) as stream:
             stream.write(f"Worker {worker_id} initialized.\n")
 
@@ -67,7 +77,10 @@ class _RunLogHandler(logging.Handler):
     """Persist application diagnostics without changing terminal handlers."""
 
     def __init__(
-        self, stream: TextIO, log_dir: Path, secrets: tuple[str, ...],
+        self,
+        stream: TextIO,
+        log_dir: Path,
+        secrets: tuple[str, ...],
     ) -> None:
         super().__init__(logging.INFO)
         self.stream = stream
@@ -77,11 +90,15 @@ class _RunLogHandler(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
-            message = redact_secrets(self.format(record), self.secrets)
+            message = redact_secrets(
+                self.format(record),
+                self.secrets,
+            )
             worker_id = getattr(record, "worker_id", None)
             routed = type(worker_id) is int and worker_id >= 0
             message = f"[W{worker_id}] {message}" if routed else message
             self.stream.write(message + "\n")
+
             self.stream.flush()
 
             if routed:
@@ -106,32 +123,44 @@ class _RunLogHandler(logging.Handler):
 def run_logging(log_dir: Path) -> Iterator[None]:
     """Attach a redacted diagnostic sink for this runner's lifetime."""
     with private_append(
-        log_dir / "pipeline.log", buffering=1,
+        log_dir / "pipeline.log",
+        buffering=1,
     ) as stream:
         # The CLI validates the profile before execution. Do not make an
         # additional profile validation failure a prerequisite for logging.
         try:
-            secrets = known_secrets(config_loaders.load_profile())
+            secrets = known_secrets(
+                config_loaders.load_profile(),
+            )
 
         except Exception:
             secrets = known_secrets({})
 
         handler = _RunLogHandler(stream, log_dir, secrets)
-        handler.setFormatter(logging.Formatter(
-            "%(asctime)s %(levelname)s %(name)s: %(message)s",
-            datefmt="%Y-%m-%d %H:%M:%S",
-        ))
+        handler.setFormatter(
+            logging.Formatter(
+                "%(asctime)s %(levelname)s %(name)s: %(message)s",
+                datefmt="%Y-%m-%d %H:%M:%S",
+            ),
+        )
         package_logger = logging.getLogger("aptivi")
         previous_level = package_logger.level
         package_logger.addHandler(handler)
+
         package_logger.setLevel(logging.INFO)
 
         try:
-            logger.info("Application run initialized (PID %d)", os.getpid())
+            logger.info(
+                "Application run initialized (PID %d)",
+                os.getpid(),
+            )
             yield
 
         except SystemExit as exc:
-            logger.info("Application run exited with code %s", exc.code)
+            logger.info(
+                "Application run exited with code %s",
+                exc.code,
+            )
             raise
 
         except KeyboardInterrupt:

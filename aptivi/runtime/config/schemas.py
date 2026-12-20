@@ -12,15 +12,25 @@ from pydantic import (
 )
 
 DISCOVERY_SOURCES = (
-    "jobspy", "workday", "greenhouse",
-    "lever", "ashby", "smartextract",
+    "jobspy",
+    "workday",
+    "greenhouse",
+    "lever",
+    "ashby",
+    "smartextract",
 )
 ATS_SOURCES = ("greenhouse", "lever", "ashby")
 JOBSPY_SOURCES = (
-    "linkedin", "indeed", "zip_recruiter",
-    "glassdoor", "google", "bayt",
+    "linkedin",
+    "indeed",
+    "zip_recruiter",
+    "glassdoor",
+    "google",
+    "bayt",
     "naukri",
-    "bdjobs", "hellowork", "seek",
+    "bdjobs",
+    "hellowork",
+    "seek",
 )
 NonEmpty = Annotated[str, Field(min_length=1)]
 Positive = Annotated[int, Field(gt=0)]
@@ -90,6 +100,7 @@ class DiscoverySettings(_Model):
     jobspy_interval_seconds: Annotated[float, Field(ge=1)] = 5.0
     jobspy_max_results_per_site: Positive = 50
     max_retries: Annotated[int, Field(ge=0, le=5)] = 2
+
     cooldown_seconds: Positive = 60
     max_retry_wait_seconds: Positive = 120
     workday_detail_cache_hours: Nonnegative = 24
@@ -110,10 +121,12 @@ class SearchConfig(_Model):
     location_accept: list[str] = Field(default_factory=list)
     location_reject_non_remote: list[str] = Field(default_factory=list)
     exclude_titles: list[str] = Field(default_factory=list)
+
     exclude_employers: list[str] = Field(default_factory=list)
     workday_max_tier: Tier = 2
     workday_location_filter: bool = True
     include_remote: bool = True
+
     ats_sources: list[str] = Field(
         default_factory=lambda: list(ATS_SOURCES),
     )
@@ -121,6 +134,7 @@ class SearchConfig(_Model):
     ats_require_location: bool = True
     ats_remote_countries: list[str] = Field(default_factory=list)
     ats_allow_unscoped_remote: bool = False
+
     ats_max_post_age_hours: Positive | None = None
     ats_missing_threshold: Positive = 2
     scoring: Scoring = Field(default_factory=Scoring)
@@ -166,11 +180,13 @@ class Personal(_Model):
     preferred_name: str = ""
     phone: str = ""
     address: str = ""
+
     city: str = ""
     province_state: str = ""
     country: str = ""
     postal_code: str = ""
     linkedin_url: str = ""
+
     github_url: str = ""
     portfolio_url: str = ""
     website_url: str = ""
@@ -185,7 +201,11 @@ class Compensation(_Model):
 
     @model_validator(mode="after")
     def ordered_range(self):
-        lo, mid, hi = self.salary_range_min, self.salary_expectation, self.salary_range_max
+        lo, mid, hi = (
+            self.salary_range_min,
+            self.salary_expectation,
+            self.salary_range_max,
+        )
 
         if (
             mid < 0
@@ -235,16 +255,19 @@ class Consent(_Model):
     future_opportunities: Preference = None
     marketing_communications: Preference = None
     background_check: Preference = None
+
     interview_recording: Preference = None
     interview_transcription: Preference = None
     ai_assisted_evaluation: Preference = None
     biometric_analysis: Preference = None
     secondary_data_usage: Preference = None
+
     legal_waivers: Preference = None
     processing_personal_data_for_job_applications: Preference = None
     storing_applicant_profile: Preference = None
     contact_regarding_current_application: Preference = None
     contact_regarding_future_job_opportunities: Preference = None
+
     contact_regarding_recruitment_events: Preference = None
     recruitment_data_storage: Preference = None
 
@@ -255,6 +278,7 @@ class EEOVoluntary(_Model):
     pronouns: str | None = None
     race_ethnicity: str | None = None
     veteran_status: Preference = None
+
     disability_status: Preference = None
     gender_identity: str | None = None
     transgender_status: Preference = None
@@ -283,16 +307,19 @@ class ProfileConfig(_Model):
     compensation: Compensation | None = None
     experience: Experience = Field(default_factory=Experience)
     skills_boundary: dict[str, list[str]] = Field(default_factory=dict)
+
     resume_facts: ResumeFacts = Field(default_factory=ResumeFacts)
     screening_answers: dict[str, Any] = Field(default_factory=dict)
     education_field_aliases: dict[str, list[str]] = Field(default_factory=dict)
     application_instructions: list[str] = Field(default_factory=list)
+
     portal_credentials: PortalCredentials = Field(
         default_factory=PortalCredentials,
     )
     consent: Consent = Field(default_factory=Consent)
     eeo_voluntary: EEOVoluntary = Field(default_factory=EEOVoluntary)
     availability: Availability = Field(default_factory=Availability)
+
     employment_preferences: EmploymentPreferences = Field(
         default_factory=EmploymentPreferences,
     )
@@ -333,12 +360,14 @@ class ExecutionSettings(_Model):
     poll_interval: Positive = 60
     apply_timeout: Positive = 600
     inactivity_timeout: Positive = 120
+
     tool_timeout: Positive = 90
     max_tool_calls: Positive = 120
     window_size: Annotated[
         str,
         Field(pattern=r"^[1-9][0-9]*,[1-9][0-9]*$"),
     ] = "1024,768"
+
     viewport: Annotated[
         str,
         Field(pattern=r"^[1-9][0-9]*x[1-9][0-9]*$"),
@@ -365,11 +394,16 @@ def validate_config(
             include_context=False,
         ):
             loc = (
-                ".".join(str(part) for part in error["loc"])
+                ".".join(
+                    str(part)
+                    for part in error["loc"]
+                )
                 or "root"
             )
             details.append(f"{loc}: {error['msg']}")
-        raise ConfigError(f"{label}: " + "; ".join(details)) from None
+        raise ConfigError(
+            f"{label}: " + "; ".join(details),
+        ) from None
 
     return data
 

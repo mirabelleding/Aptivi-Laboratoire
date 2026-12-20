@@ -256,7 +256,9 @@ def _build_authentication(profile: dict) -> str:
     personal = profile["personal"]
     credentials = profile.get("portal_credentials", {})
     blocked_sso = (
-        ", ".join(config_loaders.load_blocked_sso())
+        ", ".join(
+            config_loaders.load_blocked_sso(),
+        )
         or "unsupported providers"
     )
 

@@ -26,6 +26,7 @@ def open_pipeline_database(
     path: Path | str | None = None,
 ) -> Database:
     """Create or open the relational database; the caller owns its engine."""
+
     if path is None:
         path = PIPELINE_DB_PATH
         private_directory(path.parent)
@@ -43,6 +44,7 @@ def open_pipeline_database(
             database=str(path.absolute()),
         ),
     )
+
     event.listen(
         db.engine,
         "connect",

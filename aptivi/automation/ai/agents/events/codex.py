@@ -43,7 +43,10 @@ class CodexParser:
                 "codex",
                 msg.get("usage"),
                 msg.get("total_cost_usd"),
-                update_dashboard=isinstance(msg.get("usage"), dict),
+                update_dashboard=isinstance(
+                    msg.get("usage"),
+                    dict,
+                ),
                 write_summary=False,
             )
             yield QuotaEvent()
@@ -53,13 +56,17 @@ class CodexParser:
         if (
             msg_type in {"item.started", "item.completed"}
             and item.get("type") == "mcp_tool_call"
-            and isinstance(item.get("id"), str)
+            and isinstance(
+                item.get("id"),
+                str,
+            )
             and item["id"]
         ):
             server = item.get("server", "unknown")
             tool = item.get("tool", "unknown")
             yield ToolLifecycleEvent(
-                item["id"], f"{server}/{tool}",
+                item["id"],
+                f"{server}/{tool}",
                 started=msg_type == "item.started",
             )
 
@@ -81,7 +88,10 @@ class CodexParser:
                 "codex",
                 msg.get("usage"),
                 terminal=True,
-                update_dashboard=isinstance(msg.get("usage"), dict),
+                update_dashboard=isinstance(
+                    msg.get("usage"),
+                    dict,
+                ),
             )
 
     @staticmethod
@@ -97,7 +107,9 @@ class CodexParser:
 
         if server == "simplify" and tool == "autofill":
             outcome = ("SIMPLIFY:FAILED - tool_error" if status == "failed"
-                       else format_simplify_outcome(item.get("result")))
+                       else format_simplify_outcome(
+                           item.get("result"),
+                       ))
 
         return ToolEvent(
             desc,

@@ -10,7 +10,9 @@ console = Console()
 
 
 STAGE_ORDER = (
-    "discover", "enrich", "score",
+    "discover",
+    "enrich",
+    "score",
 )
 
 
@@ -64,7 +66,9 @@ def _run_discover(
                 ["greenhouse", "lever", "ashby"],
             )
         ):
-            results.append(DiscoveryResult(source, status="skipped"))
+            results.append(
+                DiscoveryResult(source, status="skipped"),
+            )
             continue
         console.print(f"  [cyan]{source} discovery...[/cyan]")
         t0 = time.monotonic()
@@ -78,26 +82,33 @@ def _run_discover(
                 ),
                 runners[source],
             )
+
             result = (
                 runner()
                 if source == "jobspy"
                 else runner(workers=workers)
             )
-            results.append(DiscoveryResult.from_provider(
-                source, result,
-                time.monotonic() - t0,
-            ))
+
+            results.append(
+                DiscoveryResult.from_provider(
+                    source,
+                    result,
+                    time.monotonic() - t0,
+                ),
+            )
 
         except Exception:
             log.exception("%s discovery failed", source)
-            results.append(DiscoveryResult(
-                source,
-                errors=1,
-                failed=1,
-                attempted=1,
-                status="failed",
-                elapsed=time.monotonic() - t0,
-            ))
+            results.append(
+                DiscoveryResult(
+                    source,
+                    errors=1,
+                    failed=1,
+                    attempted=1,
+                    status="failed",
+                    elapsed=time.monotonic() - t0,
+                ),
+            )
     render_summary(console, results)
 
     return summarize(results)

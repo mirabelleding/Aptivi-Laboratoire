@@ -25,19 +25,34 @@ def test_pipeline_database_connection(tmp_path):
         with db.engine.begin() as conn:
             conn.exec_driver_sql("BEGIN IMMEDIATE")
             job_id = conn.execute(
-                jobs.insert().values(url="one")
+                jobs.insert()
+                .values(url="one")
             ).inserted_primary_key[0]
-            conn.execute(scores.insert().values(
-                job_id=job_id, fit_score=8,
-            ))
+            conn.execute(
+                scores.insert()
+                .values(
+                    job_id=job_id,
+                    fit_score=8,
+                ),
+            )
         reflected = db.reflect("main.jobs")
-        assert db.query(select(reflected.c.url)).to_scalar() == "one"
+        assert db.query(
+            select(reflected.c.url),
+        ).to_scalar() == "one"
 
         with pytest.raises(IntegrityError), db.engine.begin() as conn:
-            conn.execute(jobs.insert().values(url="two"))
-            conn.execute(scores.insert().values(job_id=999))
+            conn.execute(
+                jobs.insert()
+                .values(url="two"),
+            )
+            conn.execute(
+                scores.insert()
+                .values(job_id=999),
+            )
 
-        assert db.query(select(jobs.c.url)).to_records() == [
+        assert db.query(
+            select(jobs.c.url),
+        ).to_records() == [
             {"url": "one"},
         ]
 

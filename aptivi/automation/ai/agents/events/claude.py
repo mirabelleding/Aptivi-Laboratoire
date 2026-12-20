@@ -35,7 +35,10 @@ class ClaudeParser:
                 "claude",
                 msg.get("usage"),
                 msg.get("total_cost_usd"),
-                update_dashboard=isinstance(msg.get("usage"), dict),
+                update_dashboard=isinstance(
+                    msg.get("usage"),
+                    dict,
+                ),
                 write_summary=False,
             )
             yield QuotaEvent()
@@ -57,7 +60,9 @@ class ClaudeParser:
                         and isinstance(call_id, str) and call_id
                     ):
                         yield ToolLifecycleEvent(
-                            call_id, name, started=True,
+                            call_id,
+                            name,
+                            started=True,
                         )
 
                 elif block.get("type") == "thinking":
@@ -74,11 +79,15 @@ class ClaudeParser:
                 terminal=not msg.get("is_error"),
                 update_dashboard=bool(
                     (
-                        isinstance(msg.get("usage"), dict)
+                        isinstance(
+                            msg.get("usage"),
+                            dict,
+                        )
                         or msg.get("total_cost_usd")
                     ),
                 ),
             )
+
             yield MessageEvent(
                 msg.get("result") or "",
                 final=True,
@@ -90,7 +99,9 @@ class ClaudeParser:
         risk = False
 
         if raw_name == "mcp__simplify__autofill":
-            self.simplify_call_ids.add(block.get("id", ""))
+            self.simplify_call_ids.add(
+                block.get("id", ""),
+            )
 
         else:
             risk = (may_have_submitted(
@@ -100,7 +111,8 @@ class ClaudeParser:
                     if raw_name.startswith("mcp__playwright__") else True)
         name = (raw_name.replace("mcp__playwright__", "")
                 .replace("mcp__gmail__", "gmail:").replace(
-                    "mcp__simplify__", "simplify:",
+                    "mcp__simplify__",
+                    "simplify:",
                 ))
         inp = block.get("input", {})
 
@@ -139,5 +151,7 @@ class ClaudeParser:
             if call_id in self.simplify_call_ids:
                 self.simplify_call_ids.discard(call_id)
                 outcome = ("SIMPLIFY:FAILED - tool_error" if block.get("is_error")
-                           else format_simplify_outcome(block.get("content")))
+                           else format_simplify_outcome(
+                               block.get("content"),
+                           ))
                 yield LogEvent(outcome)

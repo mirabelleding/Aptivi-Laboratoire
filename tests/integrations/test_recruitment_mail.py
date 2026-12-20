@@ -25,11 +25,22 @@ def message(
     return {
         "internalDate": str(received * 1000),
         "labelIds": labels or [],
-        "payload": {"headers": [
-            {"name": "From", "value": sender},
-            {"name": "To", "value": recipient},
-            {"name": "Subject", "value": subject},
-        ]},
+        "payload": {
+            "headers": [
+                {
+                    "name": "From",
+                    "value": sender,
+                },
+                {
+                    "name": "To",
+                    "value": recipient,
+                },
+                {
+                    "name": "Subject",
+                    "value": subject,
+                },
+            ],
+        },
     }
 
 
@@ -38,10 +49,12 @@ def test_resolve_employer_scope_normalizes_ats_aliases():
         mail.resolve_employer_scope(AFFIRM, None)["key"]
         == mail.resolve_employer_scope(AFFIRM_OTHER, None)["key"]
     )
+
     assert (
         mail.resolve_employer_scope(AFFIRM, None)["key"]
         != mail.resolve_employer_scope(OTHER, None)["key"]
     )
+
     assert (
         mail.resolve_employer_scope(
             "https://www.linkedin.com/jobs/view/123",
@@ -49,6 +62,7 @@ def test_resolve_employer_scope_normalizes_ats_aliases():
         )["key"]
         == mail.resolve_employer_scope(AFFIRM, None)["key"]
     )
+
     assert mail.resolve_employer_scope(
         "https://www.linkedin.com/jobs/view/123",
         None,
@@ -92,6 +106,7 @@ def test_employer_guard_uses_current_claims(seed_job):
                 ),
             ),
         ) == 1
+
         conn.execute(
             applications.update()
             .values(apply_status="human_required"),
@@ -112,29 +127,34 @@ def test_employer_guard_uses_current_claims(seed_job):
         ) == 1
 
 
-@pytest.mark.parametrize("kwargs,expected", [
-    ({}, "match"),
-    (
-        {
-            "sender": "Greenhouse <no-reply@greenhouse.io>",
-            "subject": "Your security code",
-        },
-        "ambiguous",
-    ),
-    ({"sender": "Unrelated <sender@example.net>"}, "ignored"),
-    ({"recipient": "other@example.com"}, "ignored"),
-    ({"received": START - 1}, "ignored"),
-    ({"received": NOW + 1}, "ignored"),
-    ({"labels": ["TRASH"]}, "ignored"),
-    ({"labels": ["SENT"]}, "ignored"),
-    ({"subject": "Interview scheduled"}, "ignored"),
-])
+@pytest.mark.parametrize(
+    "kwargs,expected",
+    [
+        ({}, "match"),
+        (
+            {
+                "sender": "Greenhouse <no-reply@greenhouse.io>",
+                "subject": "Your security code",
+            },
+            "ambiguous",
+        ),
+        ({"sender": "Unrelated <sender@example.net>"}, "ignored"),
+        ({"recipient": "other@example.com"}, "ignored"),
+        ({"received": START - 1}, "ignored"),
+        ({"received": NOW + 1}, "ignored"),
+        ({"labels": ["TRASH"]}, "ignored"),
+        ({"labels": ["SENT"]}, "ignored"),
+        ({"subject": "Interview scheduled"}, "ignored"),
+    ],
+)
 def test_metadata_classification(kwargs, expected):
     assert (
         mail.classify_metadata(
             message(**kwargs),
             mail.resolve_employer_scope(AFFIRM, None),
-            MAILBOX, START, NOW,
+            MAILBOX,
+            START,
+            NOW,
         )
         == expected
     )
@@ -155,13 +175,17 @@ def fake_service(messages, more=False):
         "messages": [
             {
                 "id": str(i)
-            } for i in range(len(messages))
-            ],
+            }
+            for i in range(
+                len(messages),
+            )
+        ],
         **(
             {"nextPageToken": "more"}
             if more else {}
         ),
     }
+
     endpoint.get.side_effect = [
         Mock(**{"execute.return_value": msg})
         for msg in messages
@@ -175,11 +199,13 @@ def fake_service(messages, more=False):
     [
         (
             [message()],
-            False, "received",
+            False,
+            "received",
         ),
         (
             [message(), message()],
-            False, "ambiguous_verification",
+            False,
+            "ambiguous_verification",
         ),
         (
             [
@@ -193,11 +219,13 @@ def fake_service(messages, more=False):
         ),
         (
             [message()],
-            True, "ambiguous_verification",
+            True,
+            "ambiguous_verification",
         ),
         (
             [],
-            False, "pending",
+            False,
+            "pending",
         ),
     ],
 )
@@ -206,7 +234,8 @@ def test_scan_returns_only_metadata_status(messages, more, expected):
     result = mail.scan_mailbox(
         service,
         mail.resolve_employer_scope(AFFIRM, None),
-        MAILBOX, START,
+        MAILBOX,
+        START,
         now=NOW,
     )
 
@@ -224,7 +253,10 @@ def test_scan_returns_only_metadata_status(messages, more, expected):
 
 def test_poll_is_bounded(monkeypatch):
     scan = Mock(
-        return_value={"status": "pending", "matching_messages": 0},
+        return_value={
+            "status": "pending",
+            "matching_messages": 0,
+        },
     )
     sleep = Mock()
     monkeypatch.setattr(mail, "scan_mailbox", scan)
@@ -233,7 +265,8 @@ def test_poll_is_bounded(monkeypatch):
     result = mail.poll_mailbox(
         Mock(),
         mail.resolve_employer_scope(AFFIRM, None),
-        MAILBOX, START,
+        MAILBOX,
+        START,
     )
 
     assert result["status"] == "email_delivery_timeout"
@@ -243,7 +276,10 @@ def test_poll_is_bounded(monkeypatch):
 
 def test_poll_stops_on_delivery(monkeypatch):
     scan = Mock(
-        return_value={"status": "received", "matching_messages": 1},
+        return_value={
+            "status": "received",
+            "matching_messages": 1,
+        },
     )
     monkeypatch.setattr(mail, "scan_mailbox", scan)
 
@@ -251,7 +287,8 @@ def test_poll_stops_on_delivery(monkeypatch):
         mail.poll_mailbox(
             Mock(),
             mail.resolve_employer_scope(AFFIRM, None),
-            MAILBOX, START,
+            MAILBOX,
+            START,
         )["status"]
         == "received"
     )

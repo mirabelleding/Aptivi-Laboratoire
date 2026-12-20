@@ -50,12 +50,16 @@ class VectorIndex:
         return connection
 
     def cached(self, model: str) -> dict[str, bytes]:
-        with closing(self._connect()) as connection:
-            return dict(connection.execute(
-                'SELECT embedding_hash, embedding FROM screening_answers '
-                'WHERE embedding_model=? AND embedding IS NOT NULL',
-                (model,),
-            ))
+        with closing(
+            self._connect(),
+        ) as connection:
+            return dict(
+                connection.execute(
+                    'SELECT embedding_hash, embedding FROM screening_answers '
+                    'WHERE embedding_model=? AND embedding IS NOT NULL',
+                    (model,),
+                ),
+            )
 
     def sync(
         self,
@@ -65,7 +69,9 @@ class VectorIndex:
         vectors: dict[str, bytes],
     ) -> None:
         """Synchronize under a short transaction, never during model inference."""
-        with closing(self._connect()) as connection, connection:
+        with closing(
+            self._connect(),
+        ) as connection, connection:
             connection.execute('BEGIN IMMEDIATE')
 
             if self.read_source() != snapshot:
@@ -73,9 +79,12 @@ class VectorIndex:
                     'Screening answer bank changed during retrieval',
                 )
             present = {entry.answer_id for entry in entries}
-            old = {row[0] for row in connection.execute(
-                'SELECT answer_id FROM screening_answers',
-            )}
+            old = {
+                row[0]
+                for row in connection.execute(
+                    'SELECT answer_id FROM screening_answers',
+                )
+            }
             connection.executemany(
                 'DELETE FROM screening_answers WHERE answer_id=?',
                 [(i,) for i in old - present],
@@ -93,9 +102,13 @@ class VectorIndex:
                     embedding=CASE WHEN excluded.embedding IS NOT NULL THEN excluded.embedding
                         WHEN screening_answers.embedding_hash=excluded.embedding_hash THEN screening_answers.embedding END''',
                     (
-                        entry.answer_id, entry.category, entry.title,
-                        entry.question, entry.answer,
-                        entry.content_hash, key,
+                        entry.answer_id,
+                        entry.category,
+                        entry.title,
+                        entry.question,
+                        entry.answer,
+                        entry.content_hash,
+                        key,
                         model if vector is not None else None,
                         vector,
                     ))

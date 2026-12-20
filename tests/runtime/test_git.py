@@ -23,25 +23,37 @@ def metadata(monkeypatch, data):
     [
         (
             json.dumps({
-                "vcs_info": {"vcs": "git", "commit_id": COMMIT},
+                "vcs_info": {
+                    "vcs": "git",
+                    "commit_id": COMMIT,
+                },
             }),
             COMMIT,
         ),
         (
             json.dumps({
-                "vcs_info": {"vcs": "git", "commit_id": "B" * 64},
+                "vcs_info": {
+                    "vcs": "git",
+                    "commit_id": "B" * 64,
+                },
             }),
             "b" * 64,
         ),
         (
             json.dumps({
-                "vcs_info": {"vcs": "git", "commit_id": "main"},
+                "vcs_info": {
+                    "vcs": "git",
+                    "commit_id": "main",
+                },
             }),
             None,
         ),
         (
             json.dumps({
-                "vcs_info": {"vcs": "svn", "commit_id": COMMIT},
+                "vcs_info": {
+                    "vcs": "svn",
+                    "commit_id": COMMIT,
+                },
             }),
             None,
         ),
@@ -80,10 +92,12 @@ def test_checkout_version(tmp_path):
     run_git("config", "user.name", "Test")
     source = tmp_path / "source.py"
     source.write_text("pass\n", encoding="utf-8")
+
     run_git("add", "source.py")
     run_git("commit", "-m", "initial")
     commit = run_git("rev-parse", "HEAD")
     assert git.checkout_git_version(tmp_path) == commit
+
     source.write_text("# changed\n", encoding="utf-8")
     assert (
         git.checkout_git_version(tmp_path)
@@ -91,6 +105,7 @@ def test_checkout_version(tmp_path):
     )
     run_git("restore", "source.py")
     (tmp_path / "new.py").touch()
+
     assert (
         git.checkout_git_version(tmp_path)
         == f"{commit}-dirty"
@@ -105,12 +120,19 @@ def test_source_checkout_precedes_metadata(monkeypatch, tmp_path):
         )
         / "git.py"
     )
-    monkeypatch.setattr(git, "__file__", str(source))
+
+    monkeypatch.setattr(
+        git,
+        "__file__",
+        str(source),
+    )
+
     monkeypatch.setattr(
         git,
         "installed_git_commit",
         lambda: COMMIT,
     )
+
     assert git.git_version() == COMMIT
     # A Git worktree has a .git file rather than a directory.
     (tmp_path / ".git").touch()
@@ -119,10 +141,12 @@ def test_source_checkout_precedes_metadata(monkeypatch, tmp_path):
         "checkout_git_version",
         lambda root: "b" * 40,
     )
+
     assert git.git_version() == "b" * 40
     monkeypatch.setattr(
         git,
         "checkout_git_version",
         lambda root: None,
     )
+
     assert git.git_version() is None

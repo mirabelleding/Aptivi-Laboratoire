@@ -65,7 +65,11 @@ class LocalEmbeddingEncoder:
         return self.model.passage_embed(texts)
 
     def query(self, text: str) -> np.ndarray:
-        return next(iter(self.model.query_embed(text)))
+        return next(
+            iter(
+                self.model.query_embed(text),
+            ),
+        )
 
 
 def _normalize_embedding(value) -> np.ndarray:
@@ -88,7 +92,12 @@ def _normalize_embedding(value) -> np.ndarray:
 
 def _tokens(text: str) -> set[str]:
     return (
-        set(re.findall(r"[\w+#]+", text.casefold()))
+        set(
+            re.findall(
+                r"[\w+#]+",
+                text.casefold(),
+            ),
+        )
         - _STOP_WORDS
     )
 
@@ -127,7 +136,9 @@ class SemanticRetriever:
             self.encoder = LocalEmbeddingEncoder(self.cache)
 
         encoder = self.encoder
-        query_vector = _normalize_embedding(encoder.query(question))
+        query_vector = _normalize_embedding(
+            encoder.query(question),
+        )
         cached = self.index.cached(encoder.key)
         vectors = {}
         missing = []
@@ -152,9 +163,11 @@ class SemanticRetriever:
             missing.append(entry)
 
         if missing:
-            generated = list(encoder.passages(
-                [entry.search_text for entry in missing]
-            ))
+            generated = list(
+                encoder.passages(
+                    [entry.search_text for entry in missing]
+                ),
+            )
 
             if len(generated) != len(missing):
                 raise ValueError("Unexpected embedding count")
@@ -170,16 +183,19 @@ class SemanticRetriever:
                 vectors[digest(entry.search_text)] = value.tobytes()
 
         scores = [
-            float(np.clip(
-                np.dot(
-                    query_vector,
-                    np.frombuffer(
-                        vectors[digest(entry.search_text)],
-                        dtype="<f4",
+            float(
+                np.clip(
+                    np.dot(
+                        query_vector,
+                        np.frombuffer(
+                            vectors[digest(entry.search_text)],
+                            dtype="<f4",
+                        ),
                     ),
+                    -1,
+                    1,
                 ),
-                -1, 1,
-            ))
+            )
             for entry in entries
         ]
 
@@ -225,7 +241,8 @@ class SemanticRetriever:
             ):
                 try:
                     scores, model, vectors = self._dense_retrieval(
-                        question, entries,
+                        question,
+                        entries,
                     )
                     method = "cosine"
 
@@ -245,7 +262,9 @@ class SemanticRetriever:
                 continue
 
             order = sorted(
-                range(len(entries)),
+                range(
+                    len(entries),
+                ),
                 key=lambda i: (
                     not exact[i],
                     -scores[i],
@@ -256,7 +275,8 @@ class SemanticRetriever:
             candidates = [
                 asdict(entries[i]) | {
                     "similarity": round(
-                        1. if exact[i] else scores[i], 6,
+                        1. if exact[i] else scores[i],
+                        6,
                     ),
                     "exact_question": exact[i],
                 }

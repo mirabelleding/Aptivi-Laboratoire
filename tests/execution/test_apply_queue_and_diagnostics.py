@@ -40,6 +40,7 @@ def test_application_results(seed_job, read_job):
     assert "job_id" not in job
 
     state = read_job(url)
+
     assert state["apply_status"] == "in_progress"
     assert state["agent_id"] == "worker-2"
     assert state["apply_attempts"] == 0
@@ -52,8 +53,10 @@ def test_application_results(seed_job, read_job):
         task_id="dry",
     )
     state = read_job(url)
+
     assert state["apply_status"] == "dry_run"
     assert state["apply_attempts"] == 0
+
     assert state["agent_id"] is None
     assert state["applied_at"] is None
     assert state["apply_duration_ms"] == 100
@@ -63,6 +66,7 @@ def test_application_results(seed_job, read_job):
     assert scheduling.acquire_job() is not None
     scheduling.mark_result(url, "failed", error="test")
     state = read_job(url)
+
     assert state["apply_status"] == "failed"
     assert state["apply_attempts"] == 1
     assert state["apply_error"] == "test"
@@ -76,11 +80,13 @@ def test_application_results(seed_job, read_job):
         task_id="live",
     )
     state = read_job(url)
+
     assert state["applied_at"]
     assert state["apply_status"] == "applied"
     assert state["apply_attempts"] == 2
     assert state["apply_error"] is None
     assert state["agent_id"] is None
+
     assert state["apply_duration_ms"] == 200
     assert state["apply_task_id"] == "live"
     assert scheduling.acquire_job(target_url=url) is None
@@ -97,6 +103,7 @@ def test_quota_release_and_uncertain_submission(seed_job, read_job):
     seed_job(url, application=previous)
     job = scheduling.acquire_job(target_url=url)
     scheduling.release_quota_job(job)
+
     state = read_job(url)
 
     for key, value in previous.items():
@@ -109,6 +116,7 @@ def test_quota_release_and_uncertain_submission(seed_job, read_job):
         submission_uncertain=True,
     )
     state = read_job(url)
+
     assert state["apply_status"] == "needs_review"
     assert state["apply_error"] == "submission_uncertain"
     assert state["apply_attempts"] == 2
@@ -131,6 +139,7 @@ def test_manual_results_and_reset(seed_job, read_job):
     scheduling.mark_result(failed, "failed")
     management.mark_job(absent, "failed")
     scheduling.mark_result(absent, "applied")
+
     assert read_job(manual)["apply_attempts"] == 0
     assert read_job(manual)["applied_at"]
     assert read_job(failed)["apply_attempts"] == 1
@@ -138,6 +147,7 @@ def test_manual_results_and_reset(seed_job, read_job):
 
     assert management.reset_failed() == 1
     state = read_job(failed)
+
     assert state["apply_status"] is None
     assert state["apply_error"] is None
     assert state["apply_attempts"] == 0
@@ -146,6 +156,7 @@ def test_manual_results_and_reset(seed_job, read_job):
     assert scheduling.acquire_job(target_url=failed)
     scheduling.release_lock(failed)
     state = read_job(failed)
+
     assert state["apply_status"] is None
     assert state["agent_id"] is None
 
@@ -163,6 +174,7 @@ def test_batch_eligibility_and_target_override(seed_job, monkeypatch):
         },
     )
     job = scheduling.acquire_job()
+
     assert job and job["url"] == url
     scheduling.release_lock(url)
     management.mark_job(url, "applied")
@@ -183,11 +195,13 @@ def test_batch_eligibility_and_target_override(seed_job, monkeypatch):
     seed_job(low, score=6)
     seed_job(blocked, site="Blocked")
     seed_job(blocked_pattern)
+
     monkeypatch.setattr(
         config_loaders,
         "load_blocked_sites",
         lambda: ({"Blocked"}, ["%/pattern"]),
     )
+
     assert scheduling.acquire_job() is None
 
     for target in (limited, low, blocked, blocked_pattern):
@@ -215,6 +229,7 @@ def test_claim_rolls_back_on_failure(seed_job, read_job, monkeypatch):
             scheduling.acquire_job(target_url=url)
 
     state = read_job(url)
+
     assert state["apply_status"] is None
     assert state["agent_id"] is None
     assert state["last_attempted_at"] is None
@@ -230,6 +245,7 @@ def test_diagnostic_export_omits_password_and_restores_claim(
         "title": "../Unsafe/title",
         "site": "../Test/site",
     }
+
     profile = {
         "portal_credentials": {
             "email": "example@example.invalid",
@@ -238,9 +254,11 @@ def test_diagnostic_export_omits_password_and_restores_claim(
     }
     released = []
     monkeypatch.setattr(
-        management, "acquire_job",
+        management,
+        "acquire_job",
         lambda **kwargs: job,
     )
+
     monkeypatch.setattr(
         management,
         "release_quota_job",
@@ -249,9 +267,16 @@ def test_diagnostic_export_omits_password_and_restores_claim(
     monkeypatch.setattr(config_paths, "APP_DIR", tmp_path)
     monkeypatch.setattr(config_paths, "LOG_DIR", tmp_path)
     monkeypatch.setattr(config_paths, "ensure_dirs", lambda: None)
-    monkeypatch.setattr(config_loaders, "load_profile", lambda: profile)
+
     monkeypatch.setattr(
-        management, "_make_mcp_config",
+        config_loaders,
+        "load_profile",
+        lambda: profile,
+    )
+
+    monkeypatch.setattr(
+        management,
+        "_make_mcp_config",
         lambda port: {},
     )
 
@@ -265,14 +290,18 @@ def test_diagnostic_export_omits_password_and_restores_claim(
         return "A repeated value: test-secret-password"
 
     monkeypatch.setattr(
-        management.prompt_mod, "build_prompt", build_prompt,
+        management.prompt_mod,
+        "build_prompt",
+        build_prompt,
     )
     path = management.gen_prompt(job["url"], dry_run=True)
+
     assert isinstance(path, Path) and path.parent == tmp_path
     assert (
         "test-secret-password"
         not in path.read_text(encoding="utf-8")
     )
+
     assert (
         profile["portal_credentials"]["password"]
         == "test-secret-password"

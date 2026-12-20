@@ -34,49 +34,74 @@ def _read_configuration(*, ignore_dotenv: bool = False):
     "value, expected",
     [(None, False), ("true", True), ("false", False), (" TRUE ", True)],
 )
-def test_simplify_configuration(monkeypatch, tmp_path, value, expected):
-    monkeypatch.setenv("APTIVI_DIR", str(tmp_path))
+def test_simplify_configuration(
+    monkeypatch,
+    tmp_path,
+    value,
+    expected,
+):
+    monkeypatch.setenv(
+        "APTIVI_DIR",
+        str(tmp_path),
+    )
     monkeypatch.delenv("APTIVI_SIMPLIFY_ENABLED", raising=False)
 
     if value is not None:
         monkeypatch.setenv("APTIVI_SIMPLIFY_ENABLED", value)
     result = _read_configuration(ignore_dotenv=True)
+
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [
-        str(tmp_path), str(tmp_path / "db/pipeline.db"), expected,
+        str(tmp_path),
+        str(tmp_path / "db/pipeline.db"),
+        expected,
         str(tmp_path / "db/memory.db"),
         str(tmp_path / "db/telemetry.db"),
     ]
 
 
 def test_simplify_invalid_configuration(monkeypatch, tmp_path):
-    monkeypatch.setenv("APTIVI_DIR", str(tmp_path))
+    monkeypatch.setenv(
+        "APTIVI_DIR",
+        str(tmp_path),
+    )
     monkeypatch.setenv("APTIVI_SIMPLIFY_ENABLED", "yes")
     result = _read_configuration(ignore_dotenv=True)
+
     assert result.returncode != 0
     assert "APTIVI_SIMPLIFY_ENABLED must be true or false" in result.stderr
 
 
 def test_simplify_configuration_from_dotenv(monkeypatch, tmp_path):
-    monkeypatch.setenv("APTIVI_DIR", str(tmp_path))
+    monkeypatch.setenv(
+        "APTIVI_DIR",
+        str(tmp_path),
+    )
     monkeypatch.delenv("APTIVI_SIMPLIFY_ENABLED", raising=False)
     (tmp_path / "settings").mkdir(parents=True)
     (tmp_path / "settings" / ".env").write_text(
-        "APTIVI_SIMPLIFY_ENABLED=true\n", encoding="utf-8",
+        "APTIVI_SIMPLIFY_ENABLED=true\n",
+        encoding="utf-8",
     )
     result = _read_configuration()
+
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)[2] is True
 
 
 def test_environment_overrides_dotenv(monkeypatch, tmp_path):
-    monkeypatch.setenv("APTIVI_DIR", str(tmp_path))
+    monkeypatch.setenv(
+        "APTIVI_DIR",
+        str(tmp_path),
+    )
     monkeypatch.setenv("APTIVI_SIMPLIFY_ENABLED", "false")
     (tmp_path / "settings").mkdir(parents=True)
     (tmp_path / "settings" / ".env").write_text(
-        "APTIVI_SIMPLIFY_ENABLED=true\n", encoding="utf-8",
+        "APTIVI_SIMPLIFY_ENABLED=true\n",
+        encoding="utf-8",
     )
     result = _read_configuration()
+
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)[2] is False
 
@@ -90,8 +115,17 @@ def test_prompt_selects_completion_workflow(
     dry_run,
 ):
     monkeypatch.setattr(config_settings, "SIMPLIFY_ENABLED", enabled)
-    monkeypatch.setattr(config_loaders, "load_search_config", lambda: {})
-    monkeypatch.setattr(config_loaders, "load_blocked_sso", lambda: [])
+    monkeypatch.setattr(
+        config_loaders,
+        "load_search_config",
+        lambda: {},
+    )
+
+    monkeypatch.setattr(
+        config_loaders,
+        "load_blocked_sso",
+        lambda: [],
+    )
     monkeypatch.setattr(prompt, "load_agent_context", lambda *_: "{}")
     monkeypatch.setattr(
         prompt,
@@ -100,16 +134,19 @@ def test_prompt_selects_completion_workflow(
     )
     resume = tmp_path / "resume.pdf"
     resume.write_bytes(b"%PDF-1.4\n")
+
     resume_text = tmp_path / "resume.txt"
     resume_text.write_text("Resume text", encoding="utf-8")
     monkeypatch.setattr(config_paths, "RESUME_PATH", resume_text)
     monkeypatch.setattr(config_paths, "RESUME_PDF_PATH", resume)
+
     job = {
         "title": "Software Engineer",
         "url": "https://example.com/job",
         "tailored_resume_path": str(tmp_path / "obsolete.pdf"),
         "cover_letter_path": str(tmp_path / "obsolete-cover.pdf"),
     }
+
     profile = {
         "personal": {
             "full_name": "Example Applicant",
@@ -119,18 +156,21 @@ def test_prompt_selects_completion_workflow(
         "work_authorization": {},
         "compensation": {"salary_expectation": 100000},
     }
+
     text = prompt.build_prompt(
         job,
         worker_dir=tmp_path / "worker",
         dry_run=dry_run,
         profile=profile,
     )
+
     assert "== FORM COMPLETION POLICY ==" in text
     assert "Complete ONLY outstanding mandatory fields" in text
     assert (
         "Do not verify, audit, compare, rewrite or reconstruct"
         in text
     )
+
     assert "Once readiness is established, proceed directly" in text
     assert "without a separate audit" in text
     assert "Preserve existing attachments" in text
@@ -138,10 +178,12 @@ def test_prompt_selects_completion_workflow(
         "Do not generate, tailor, rename, reconstruct or convert documents"
         in text
     )
+
     assert "Do not compose a cover letter." in text
     assert "Resume text" in text
     assert "obsolete" not in text
     assert "Do not manufacture a new document" in text
+
     assert "If identity\n  cannot be established" not in text
     assert "PRIMARY AUTOFILL AND COMPLETION" not in text
 
@@ -166,6 +208,7 @@ def test_prompt_selects_completion_workflow(
             "screenshot is mandatory before native completion"
             in text
         )
+
         assert (
             "If visual readiness is established, follow step 2"
             in text

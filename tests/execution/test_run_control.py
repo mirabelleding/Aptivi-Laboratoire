@@ -17,23 +17,44 @@ def test_run_isolation_and_quota(monkeypatch):
     killed = []
     monkeypatch.setattr(control, "_kill_process_tree", killed.append)
     first, second = control.RunControl(), control.RunControl(poll_interval=5)
-    assert first.register(0, process(10))
-    assert first.register(1, process(11))
-    assert first.register(2, process(12, False))
-    assert second.register(0, process(20))
+
+    assert first.register(
+        0,
+        process(10),
+    )
+
+    assert first.register(
+        1,
+        process(11),
+    )
+
+    assert first.register(
+        2,
+        process(12, False),
+    )
+
+    assert second.register(
+        0,
+        process(20),
+    )
     assert first.stop_for_quota(0)
     assert killed == [11]
     assert (
         first.stop_event.is_set()
         and first.quota_exhausted.is_set()
     )
+
     assert (
         not second.stop_event.is_set()
         and not second.quota_exhausted.is_set()
     )
     assert second.poll_interval == 5
-    assert not first.register(3, process(13))
+    assert not first.register(
+        3,
+        process(13),
+    )
     assert not first.stop_for_quota(1)
+
     first.unregister(0)
     second.request_stop()
     assert killed == [11, 20]
@@ -43,15 +64,28 @@ def test_interrupt_does_not_stop_queue(monkeypatch):
     killed = []
     monkeypatch.setattr(control, "_kill_process_tree", killed.append)
     run = control.RunControl()
-    assert run.register(0, process(10))
+    assert run.register(
+        0,
+        process(10),
+    )
+
     run.interrupt_active()
+
     assert killed == [10]
     assert not run.stop_event.is_set()
     run.unregister(0)
-    assert run.register(0, process(11))
+
+    assert run.register(
+        0,
+        process(11),
+    )
     run.request_stop()
+
     assert killed == [10, 11]
-    assert not run.register(1, process(12))
+    assert not run.register(
+        1,
+        process(12),
+    )
 
 
 def test_quota_transition_is_atomic(monkeypatch):
@@ -62,20 +96,31 @@ def test_quota_transition_is_atomic(monkeypatch):
     )
     run = control.RunControl()
     with ThreadPoolExecutor(max_workers=8) as executor:
-        results = list(executor.map(run.stop_for_quota, range(16)))
+        results = list(
+            executor.map(
+                run.stop_for_quota,
+                range(16),
+            ),
+        )
+
     assert sum(results) == 1
 
 
 def test_signal_handlers_restored():
     run = control.RunControl()
-    original = {sig: signal.getsignal(sig) for sig in (
-        signal.SIGINT, signal.SIGTERM,
-    )}
+    original = {
+        sig: signal.getsignal(sig)
+        for sig in (
+            signal.SIGINT,
+            signal.SIGTERM,
+        )
+    }
     interrupt = lambda signum, frame: None
     with pytest.raises(RuntimeError):
         with run.signal_handlers(interrupt):
             assert signal.getsignal(signal.SIGINT) is interrupt
             raise RuntimeError("test exception")
+
     assert all(
         signal.getsignal(sig) == handler
         for sig, handler in original.items()

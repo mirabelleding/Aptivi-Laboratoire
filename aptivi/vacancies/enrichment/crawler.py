@@ -217,7 +217,11 @@ def scrape_site_batch(
         "error": 0,
         "deferred": 0,
         "attempted_urls": [],
-        "tiers": {1: 0, 2: 0, 3: 0},
+        "tiers": {
+            1: 0,
+            2: 0,
+            3: 0,
+        },
     }
 
     if max_jobs:
@@ -260,7 +264,8 @@ def scrape_site_batch(
             if result.get("application_url"):
                 result["application_url"] = normalize_linkedin_url(
                     urljoin(
-                        page.url, result["application_url"]
+                        page.url,
+                        result["application_url"],
                     )
                 )
 
@@ -278,12 +283,15 @@ def scrape_site_batch(
                 )
 
             tier_str = f"T{tier}" if tier else "--"
-            desc_len = len(result.get("full_description") or "")
+            desc_len = len(
+                result.get("full_description") or "",
+            )
             apply_str = (
                 "yes"
                 if result.get("application_url")
                 else "no"
             )
+
             err_str = (
                 f" | err={result.get('error')}"
                 if result.get("error")
@@ -292,9 +300,12 @@ def scrape_site_batch(
 
             log.info(
                 "  %s | %s | desc=%s chars | apply=%s | %.1fs%s",
-                status, tier_str,
+                status,
+                tier_str,
                 f"{desc_len:,}",
-                apply_str, elapsed, err_str,
+                apply_str,
+                elapsed,
+                err_str,
             )
 
             if status in ("ok", "partial"):
@@ -321,10 +332,12 @@ def scrape_site_batch(
             with conn.begin():
                 conn.exec_driver_sql("BEGIN IMMEDIATE")
                 remember_employer(
-                    conn, url,
+                    conn,
+                    url,
                     result.get("employer"),
                     authoritative=True,
                 )
+
                 job_id = conn.scalar(
                     select(jobs_table.c.job_id)
                     .where(jobs_table.c.url == url),
@@ -417,20 +430,33 @@ def _run_detail_scraper(
     )
 
     for site, jobs in site_jobs.items():
-        log.info("  %s: %d jobs", site, len(jobs))
+        log.info(
+            "  %s: %d jobs",
+            site,
+            len(jobs),
+        )
 
     known_order = [
-        "RemoteOK", "Job Bank Canada", "BuiltIn Remote",
-        "WelcomeToTheJungle", "CareerJet Canada", "Hacker News Jobs",
+        "RemoteOK",
+        "Job Bank Canada",
+        "BuiltIn Remote",
+        "WelcomeToTheJungle",
+        "CareerJet Canada",
+        "Hacker News Jobs",
     ]
+
     order = [
         s for s
         in known_order
         if s in site_jobs
     ]
+
     order += [
-        s for s
-        in sorted(site_jobs.keys())
+        s
+        for s
+        in sorted(
+            site_jobs.keys(),
+        )
         if s not in order
     ]
 
@@ -441,13 +467,20 @@ def _run_detail_scraper(
         "error": 0,
         "deferred": 0,
         "attempted_urls": [],
-        "tiers": {1: 0, 2: 0, 3: 0},
+        "tiers": {
+            1: 0,
+            2: 0,
+            3: 0,
+        },
     }
 
     def _merge_stats(stats: dict) -> None:
         for k in (
-            "processed", "ok",
-            "partial", "error", "deferred"
+            "processed",
+            "ok",
+            "partial",
+            "error",
+            "deferred",
         ):
             total_stats[k] += stats[k]
 
@@ -476,11 +509,15 @@ def _run_detail_scraper(
                 len(jobs),
                 delay,
             )
+
             stats = scrape_site_batch(
-                None, site, jobs,
+                None,
+                site,
+                jobs,
                 delay=delay,
                 max_jobs=max_per_site,
             )
+
             log.info(
                 "%s summary: %d ok, %d partial, %d error | T1=%d T2=%d T3=%d",
                 site,
@@ -494,14 +531,21 @@ def _run_detail_scraper(
 
             return stats
 
-        with ThreadPoolExecutor(max_workers=min(workers, len(order))) as pool:
+        with ThreadPoolExecutor(
+            max_workers=min(
+                workers,
+                len(order),
+            ),
+        ) as pool:
             futures = {
                 pool.submit(_scrape_site, site): site
                 for site in order
             }
 
             for future in as_completed(futures):
-                _merge_stats(future.result())
+                _merge_stats(
+                    future.result(),
+                )
 
     else:
         # Sequential mode (default)
@@ -516,7 +560,9 @@ def _run_detail_scraper(
             )
 
             stats = scrape_site_batch(
-                conn, site, jobs,
+                conn,
+                site,
+                jobs,
                 delay=delay,
                 max_jobs=max_per_site,
             )
@@ -539,10 +585,12 @@ def _run_detail_scraper(
         total_stats["partial"],
         total_stats["error"],
     )
+
     log.info(
         "Tier distribution: T1=%d T2=%d T3=%d",
         total_stats["tiers"].get(
-            1, 0,
+            1,
+            0,
         ),
         total_stats["tiers"].get(2, 0),
         total_stats["tiers"].get(3, 0),
@@ -555,7 +603,9 @@ def _run_detail_scraper(
         savings = ((total - llm_calls) / total) * 100
         log.info(
             "LLM calls: %d/%d (%.0f%% saved)",
-            llm_calls, total, savings,
+            llm_calls,
+            total,
+            savings,
         )
 
     return total_stats
@@ -581,8 +631,11 @@ def stream_detail(
 
     with pipeline_connection() as conn:
         url_stats = resolve_all_urls(conn)
-        log.info("URL resolution: %d resolved, %d absolute",
-                 url_stats['resolved'], url_stats['already_absolute'])
+        log.info(
+            "URL resolution: %d resolved, %d absolute",
+            url_stats['resolved'],
+            url_stats['already_absolute'],
+        )
 
         total_ok = 0
         total_err = 0
@@ -613,7 +666,9 @@ def stream_detail(
 
                         try:
                             stats = scrape_site_batch(
-                                conn, site, jobs,
+                                conn,
+                                site,
+                                jobs,
                                 delay=delay,
                             )
                             attempted.update(stats["attempted_urls"])

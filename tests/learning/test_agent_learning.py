@@ -5,21 +5,25 @@ from concurrent.futures import ThreadPoolExecutor
 from aptivi.automation.learning.memory import Memory
 from aptivi.automation.learning.reflection import parse_reflection
 
-PROFILE = {"portal_credentials": {
-    "email": "applicant@example.com",
-    "password": "test-only",
-},
-           "screening_answers": {
-               "Python professional experience": 3,
-               "Python total experience": 6,
-               "Require sponsorship": False,
-           }}
+PROFILE = {
+    "portal_credentials": {
+        "email": "applicant@example.com",
+        "password": "test-only",
+    },
+    "screening_answers": {
+        "Python professional experience": 3,
+        "Python total experience": 6,
+        "Require sponsorship": False,
+    },
+}
+
 ISSUE = {
     "id": "python-professional-experience",
     "category": "applicant_knowledge",
     "title": "Python professional experience",
     "detail": "Clarify commercial Python experience.",
 }
+
 ACCOUNT = {
     "portal_id": "https://example.wd1.myworkdayjobs.com/tenant",
     "employer": "Example",
@@ -37,11 +41,18 @@ def test_parser_and_bounds():
         'REFLECTION:{"issues":[{"id":"../bad"}]}',
     )["issues"]
     assert (
-        parse_reflection(output(issues=[ISSUE]))["issues"]
+        parse_reflection(
+            output(issues=[ISSUE]),
+        )["issues"]
         == [ISSUE]
     )
-    assert "mappings" not in parse_reflection(output(mappings=[{}]))
-    assert "resolved" not in parse_reflection(output(resolved=[{}]))
+
+    assert "mappings" not in parse_reflection(
+        output(mappings=[{}]),
+    )
+    assert "resolved" not in parse_reflection(
+        output(resolved=[{}]),
+    )
 
     for invalid in (
         "https://user:password@example.com",
@@ -61,25 +72,36 @@ def test_accounts_persist_across_outcomes_and_identities(tmp_path):
         "needs_review:missing_screening_answer",
         PROFILE,
     )
+
     memory.record(
         output(accounts=[ACCOUNT | {"event": "login_confirmed"}]),
-        "failed", PROFILE,
+        "failed",
+        PROFILE,
     )
+
     memory.record(
         output(accounts=[ACCOUNT | {"event": "login_failed"}]),
-        "failed", PROFILE,
+        "failed",
+        PROFILE,
     )
+
     memory.record(
         output(accounts=[ACCOUNT | {"event": "verification_pending"}]),
         "human_required:email_verification",
         PROFILE,
     )
-    context = json.loads(Memory(tmp_path).context(PROFILE))
+
+    context = json.loads(
+        Memory(tmp_path).context(PROFILE),
+    )
+
     assert len(context["accounts"]) == 1
     assert context["accounts"][0]["status"] == "confirmed"
     assert context["accounts"][0]["last_login_at"]
     assert context["accounts"][0]["created_at"]
-    assert not json.loads(memory.context({}))["accounts"]
+    assert not json.loads(
+        memory.context({}),
+    )["accounts"]
     assert not json.loads(
         memory.context(
             PROFILE | {
@@ -96,9 +118,13 @@ def test_unknown_failed_login_does_not_create_account(tmp_path):
     memory = Memory(tmp_path)
     memory.record(
         output(accounts=[ACCOUNT | {"event": "login_failed"}]),
-        "failed", PROFILE,
+        "failed",
+        PROFILE,
     )
-    assert not json.loads(memory.context(PROFILE))["accounts"]
+
+    assert not json.loads(
+        memory.context(PROFILE),
+    )["accounts"]
 
 
 def test_tenant_isolation_and_job_relevance(tmp_path):
@@ -110,22 +136,35 @@ def test_tenant_isolation_and_job_relevance(tmp_path):
     tenant = ACCOUNT | {"portal_id": ACCOUNT["portal_id"] + "-other"}
     memory.record(
         output(accounts=[ACCOUNT, other, tenant]),
-        "dry_run", PROFILE,
+        "dry_run",
+        PROFILE,
         dry_run=True,
     )
-    accounts = json.loads(memory.context(
-        PROFILE,
-        {"url": other["portal_id"] + "/job/123"},
-    ))["accounts"]
+
+    accounts = json.loads(
+        memory.context(
+            PROFILE,
+            {"url": other["portal_id"] + "/job/123"},
+        ),
+    )["accounts"]
+
     assert (
         accounts
-        == [{
-            "portal_id": other["portal_id"],
-            "employer": "Other",
-            "status": "registered",
-        }]
+        == [
+            {
+                "portal_id": other["portal_id"],
+                "employer": "Other",
+                "status": "registered",
+            },
+        ]
     )
-    assert len(json.loads(memory.context(PROFILE))["accounts"]) == 3
+
+    assert len(
+        json.loads(
+            memory.context(PROFILE),
+        )["accounts"],
+    ) == 3
+
     assert all(
         record["portal_id"] in memory.memory.read_text()
         for record in (ACCOUNT, other, tenant)
@@ -134,23 +173,31 @@ def test_tenant_isolation_and_job_relevance(tmp_path):
     localized = {
         "application_url": "https://example.wd1.myworkdayjobs.com/en-US/tenant/job/123",
     }
+
     assert (
         [
             a["portal_id"]
-            for a in json.loads(memory.context(PROFILE, localized))["accounts"]
+            for a in json.loads(
+                memory.context(PROFILE, localized),
+            )["accounts"]
         ]
         == [ACCOUNT["portal_id"]]
     )
-    assert not json.loads(memory.context(
-        PROFILE,
-        {
-            "url": ACCOUNT["portal_id"] + "-unrelated/job/123",
-            "company": "Example",
-        },
-    ))["accounts"]
+
+    assert not json.loads(
+        memory.context(
+            PROFILE,
+            {
+                "url": ACCOUNT["portal_id"] + "-unrelated/job/123",
+                "company": "Example",
+            },
+        ),
+    )["accounts"]
 
 
-def test_account_hints_match_direct_origins_not_shared_roots(tmp_path):
+def test_account_hints_match_direct_origins_not_shared_roots(
+    tmp_path
+):
     memory = Memory(tmp_path)
     accounts = [
         ACCOUNT | {"portal_id": "https://careers.example.com"},
@@ -164,22 +211,31 @@ def test_account_hints_match_direct_origins_not_shared_roots(tmp_path):
             "employer": "Other",
         },
     ]
-    memory.record(output(accounts=accounts), "failed", PROFILE)
+
+    memory.record(
+        output(accounts=accounts),
+        "failed",
+        PROFILE,
+    )
 
     def hints(job):
         return [
             a["portal_id"]
-            for a in json.loads(memory.context(PROFILE, job))["accounts"]
+            for a in json.loads(
+                memory.context(PROFILE, job),
+            )["accounts"]
         ]
 
     assert (
         hints({"url": "https://careers.example.com/job/123"})
         == [accounts[0]["portal_id"]]
     )
+
     assert (
         hints({"url": "https://jobs.lever.co/example/job/123"})
         == [accounts[2]["portal_id"]]
     )
+
     assert not hints({
         "url": "https://jobs.lever.co/example-other/job/123",
     })
@@ -187,39 +243,56 @@ def test_account_hints_match_direct_origins_not_shared_roots(tmp_path):
         "url": "https://grnh.se/short-link",
         "site": "Example",
     })
-    assert set(hints({
-        "url": "https://grnh.se/short-link",
-        "company": "Example",
-    })) == {
+
+    assert set(
+        hints({
+            "url": "https://grnh.se/short-link",
+            "company": "Example",
+        }),
+    ) == {
         a["portal_id"] for a in accounts if a["employer"] == "Example"
     }
+
     assert not hints({
         "url": "https://careers.example.com:8443/job/123",
     })
 
 
-def test_application_context_excludes_backlog_without_losing_it(tmp_path):
+def test_application_context_excludes_backlog_without_losing_it(
+    tmp_path
+):
     memory = Memory(tmp_path)
     lesson = {
         "category": "form_validation",
         "observation": "A mandatory field has a numeric format.",
     }
+
     memory.record(
         output(issues=[ISSUE], lessons=[lesson]),
-        "applied", PROFILE,
-    )
-    data = json.loads(memory.context(
+        "applied",
         PROFILE,
-        {"url": "https://example.com/job"},
-    ))
+    )
+
+    data = json.loads(
+        memory.context(
+            PROFILE,
+            {"url": "https://example.com/job"},
+        ),
+    )
+
     assert set(data) == {"accounts", "lessons"}
     assert data["lessons"][0]["observation"] == lesson["observation"]
     assert ISSUE["id"] in memory.open_issues.read_text()
+
     assert (
         memory.resolution_snapshot(PROFILE)[1][0]["id"]
         == ISSUE["id"]
     )
-    diagnostic = json.loads(memory.context(PROFILE))
+
+    diagnostic = json.loads(
+        memory.context(PROFILE),
+    )
+
     assert set(diagnostic) == {"accounts", "lessons", "open_issues"}
     assert any(
         i["id"] == ISSUE["id"]
@@ -233,11 +306,26 @@ def test_lessons_require_success(tmp_path):
         "category": "form_validation",
         "observation": "A mandatory field has a numeric format.",
     }
-    memory.record(output(lessons=[lesson]), "failed", PROFILE)
-    assert not json.loads(memory.context(PROFILE))["lessons"]
-    memory.record(output(lessons=[lesson]), "applied", PROFILE)
+
+    memory.record(
+        output(lessons=[lesson]),
+        "failed",
+        PROFILE,
+    )
+
+    assert not json.loads(
+        memory.context(PROFILE),
+    )["lessons"]
+    memory.record(
+        output(lessons=[lesson]),
+        "applied",
+        PROFILE,
+    )
+
     assert (
-        json.loads(memory.context(PROFILE))["lessons"][0]["observation"]
+        json.loads(
+            memory.context(PROFILE),
+        )["lessons"][0]["observation"]
         == lesson["observation"]
     )
 
@@ -251,20 +339,33 @@ def test_issue_lifecycle_concurrent_workers(tmp_path):
         )
 
     with ThreadPoolExecutor(max_workers=4) as workers:
-        list(workers.map(record, range(12)))
+        list(
+            workers.map(
+                record,
+                range(12),
+            ),
+        )
 
     memory = Memory(tmp_path)
+
     assert "observations: 12" in memory.open_issues.read_text()
     assert (
-        len(json.loads(memory.context(PROFILE))["open_issues"])
+        len(
+            json.loads(
+                memory.context(PROFILE),
+            )["open_issues"],
+        )
         == 1
     )
     memory.open_issues.unlink()
     memory.context(PROFILE)
+
     assert memory.open_issues.exists()
     original, issues = memory.resolution_snapshot(PROFILE)
+
     assert memory.commit_resolution(
-        PROFILE, original,
+        PROFILE,
+        original,
         "# Applicant Knowledge\n- Three years of commercial Python.\n",
         issues,
         [ISSUE["id"]],
@@ -273,10 +374,14 @@ def test_issue_lifecycle_concurrent_workers(tmp_path):
     assert "Three years" in memory.read_knowledge()
     record(None)
     assert memory.open_issues.exists()
-    memory.open_issues.write_text(memory.open_issues.read_text().replace(
-        "- [ ]", "- [x]",
-    ))
+    memory.open_issues.write_text(
+        memory.open_issues.read_text().replace(
+            "- [ ]",
+            "- [x]",
+        ),
+    )
     memory.context(PROFILE)
+
     assert not memory.open_issues.exists()
 
 
@@ -284,9 +389,11 @@ def test_cannot_resolve_technical_issue_interactively(tmp_path):
     memory = Memory(tmp_path)
     memory.record(
         output(issues=[ISSUE | {"category": "technical"}]),
-        "failed", PROFILE,
+        "failed",
+        PROFILE,
     )
     _, issues = memory.resolution_snapshot(PROFILE)
+
     assert not issues
     assert memory.open_issues.exists()
 
@@ -306,12 +413,20 @@ def test_retired_question_storage_is_not_migrated(tmp_path):
             "CREATE TABLE legacy_questions (payload TEXT PRIMARY KEY)",
         )
         connection.execute(
-            "INSERT INTO legacy_questions VALUES (?)", (raw,),
+            "INSERT INTO legacy_questions VALUES (?)",
+            (raw,),
         )
 
-    memory.record(output(issues=[ISSUE]), "failed", PROFILE)
+    memory.record(
+        output(issues=[ISSUE]),
+        "failed",
+        PROFILE,
+    )
     _, issues = memory.resolution_snapshot(PROFILE)
-    diagnostic = json.loads(memory.context(PROFILE))
+    diagnostic = json.loads(
+        memory.context(PROFILE),
+    )
+
     assert issues[0]["id"] == ISSUE["id"]
     assert set(diagnostic) == {"accounts", "lessons", "open_issues"}
     assert old.read_text(encoding="utf-8") == raw
@@ -329,6 +444,7 @@ def test_missing_reflection_not_silent(tmp_path):
         "needs_review:missing_screening_answer",
         PROFILE,
     )
+
     assert (
         "Unidentified screening knowledge gap"
         in memory.open_issues.read_text()
@@ -353,17 +469,29 @@ def test_generated_prompt_uses_scoped_context_and_stable_prefix(
 
     monkeypatch.setattr(config_paths, "APP_DIR", tmp_path)
     monkeypatch.setattr(config_settings, "SIMPLIFY_ENABLED", True)
-    monkeypatch.setattr(config_loaders, "load_search_config", lambda: {})
-    monkeypatch.setattr(config_loaders, "load_blocked_sso", lambda: [])
+    monkeypatch.setattr(
+        config_loaders,
+        "load_search_config",
+        lambda: {},
+    )
+
+    monkeypatch.setattr(
+        config_loaders,
+        "load_blocked_sso",
+        lambda: [],
+    )
     memory = Memory(tmp_path)
     other = ACCOUNT | {
         "portal_id": "https://other.wd1.myworkdayjobs.com/tenant",
         "employer": "Other",
     }
+
     memory.record(
         output(accounts=[ACCOUNT, other], issues=[ISSUE]),
-        "failed", PROFILE,
+        "failed",
+        PROFILE,
     )
+
     memory.knowledge.write_text(
         "# Applicant Knowledge\n- Confirmed applicant fact.\n",
     )
@@ -379,28 +507,38 @@ def test_generated_prompt_uses_scoped_context_and_stable_prefix(
     resume = tmp_path / "resume.pdf"
     resume.write_bytes(b"%PDF-1.4\n")
     monkeypatch.setattr(config_paths, "RESUME_PDF_PATH", resume)
-    monkeypatch.setattr(prompt, "load_resume_text", lambda: "Resume text")
+
+    monkeypatch.setattr(
+        prompt,
+        "load_resume_text",
+        lambda: "Resume text",
+    )
+
     job = {
         "title": "Software Engineer",
         "url": ACCOUNT["portal_id"] + "/job/123",
     }
+
     first = prompt.build_prompt(
         job,
         profile=profile,
         worker_dir=tmp_path / "worker",
         dry_run=True,
     )
+
     second = prompt.build_prompt(
         job | {"url": other["portal_id"] + "/job/456"},
         profile=profile,
         worker_dir=tmp_path / "worker",
         dry_run=True,
     )
+
     assert first.split("== JOB ==")[0] == second.split("== JOB ==")[0]
     assert (
         "Confirmed applicant fact." in first
         and "Resume text" in first.split("== JOB ==")[0]
     )
+
     assert (
         ACCOUNT["portal_id"]
         in first.split("== SHARED AGENT MEMORY")[1]

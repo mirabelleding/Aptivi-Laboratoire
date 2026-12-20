@@ -30,17 +30,22 @@ def _set_env_var(key: str, value: str) -> None:
                 continue
             lines.append(line)
     lines.append(f"{key}={value}")
-    private_write_text(ENV_PATH, "\n".join(lines).strip() + "\n")
+    private_write_text(
+        ENV_PATH,
+        "\n".join(lines).strip() + "\n",
+    )
 
 
 def _setup_ai_features() -> None:
     """Ask about AI scoring — optional LLM configuration."""
-    console.print(Panel(
-        "[bold]Step 4: AI Features (optional)[/bold]\n"
-        "An LLM powers job scoring and assisted job-description extraction.\n"
-        "Without this, you can still discover and enrich jobs.\n"
-        "Codex is available here as a scoring provider."
-    ))
+    console.print(
+        Panel(
+            "[bold]Step 4: AI Features (optional)[/bold]\n"
+            "An LLM powers job scoring and assisted job-description extraction.\n"
+            "Without this, you can still discover and enrich jobs.\n"
+            "Codex is available here as a scoring provider."
+        ),
+    )
 
     if not Confirm.ask("Enable AI-powered job scoring?", default=True):
         console.print(
@@ -54,6 +59,7 @@ def _setup_ai_features() -> None:
         "Supported providers: [bold]Gemini[/bold] (recommended, free tier), "
         "OpenAI, local (Ollama/llama.cpp), [bold]Codex[/bold]"
     )
+
     provider = Prompt.ask(
         "Provider",
         choices=["gemini", "openai", "local", "codex"],
@@ -138,11 +144,13 @@ from aptivi.runtime.infrastructure.capabilities import (
 
 def _setup_auto_apply() -> None:
     """Configure autonomous job application (requires an agent CLI)."""
-    console.print(Panel(
-        "[bold]Step 5: Auto-Apply (optional)[/bold]\n"
-        "Aptivi can autonomously fill and submit job applications\n"
-        "using Claude Code or Codex as the browser agent."
-    ))
+    console.print(
+        Panel(
+            "[bold]Step 5: Auto-Apply (optional)[/bold]\n"
+            "Aptivi can autonomously fill and submit job applications\n"
+            "using Claude Code or Codex as the browser agent."
+        ),
+    )
 
     if not Confirm.ask(
         "Enable autonomous job applications?",

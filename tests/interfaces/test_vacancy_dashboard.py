@@ -9,12 +9,16 @@ def test_dashboard_reads_pipeline_projection(seed_job, tmp_path):
         title="<Developer>",
         score=8,
     )
+
     seed_job(
         "https://example.com/unscored",
         title="Unscored position",
         score=None,
     )
-    path = generate_dashboard(str(tmp_path / "dashboard.html"))
+
+    path = generate_dashboard(
+        str(tmp_path / "dashboard.html"),
+    )
     html = Path(path).read_text(encoding="utf-8")
 
     assert "&lt;Developer&gt;" in html

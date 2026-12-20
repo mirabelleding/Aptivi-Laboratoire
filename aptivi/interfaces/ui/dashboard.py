@@ -43,19 +43,27 @@ def generate_dashboard(output_path: str | None = None) -> str:
                     c.full_description.is_not(None),
                     c.application_url.is_not(None),
                 ),
-                count.filter(c.fit_score.is_not(None)),
+                count.filter(
+                    c.fit_score.is_not(None),
+                ),
                 high,
             )
             .select_from(job_state),
         ).one()
+
         score_dist = dict(
             conn.execute(
                 select(c.fit_score, count)
-                .where(c.fit_score.is_not(None))
+                .where(
+                    c.fit_score.is_not(None),
+                )
                 .group_by(c.fit_score)
-                .order_by(c.fit_score.desc()),
+                .order_by(
+                    c.fit_score.desc(),
+                ),
             ).all()
         )
+
         site_stats = conn.execute(
             select(
                 c.site,
@@ -79,6 +87,7 @@ def generate_dashboard(output_path: str | None = None) -> str:
                 total_count.desc(),
             ),
         ).mappings().all()
+
         jobs = conn.execute(
             select(
                 c.url,
@@ -121,7 +130,13 @@ def generate_dashboard(output_path: str | None = None) -> str:
 
     # Score distribution bar chart
     score_bars = ""
-    max_count = max(score_dist.values()) if score_dist else 1
+    max_count = (
+        max(
+            score_dist.values()
+        )
+        if score_dist
+        else 1
+    )
 
     for s in range(10, 0, -1):
         count = score_dist.get(s, 0)
@@ -131,6 +146,7 @@ def generate_dashboard(output_path: str | None = None) -> str:
             if s >= 7
             else ("#f59e0b" if s >= 5 else "#ef4444")
         )
+
         score_bars += f"""
         <div class="score-row">
           <span class="score-label">{s}</span>
@@ -190,6 +206,7 @@ def generate_dashboard(output_path: str | None = None) -> str:
         salary = escape(j["salary"] or "")
         location = escape(j["location"] or "")
         site = escape(j["site"] or "")
+
         site_color = colors.get(j["site"] or "", "#6b7280")
         apply_url = escape(j["application_url"] or "")
 
@@ -205,7 +222,8 @@ def generate_dashboard(output_path: str | None = None) -> str:
 
         desc_preview = escape(j["full_description"] or "")[:300]
         full_desc_html = escape(j["full_description"] or "").replace(
-            "\n", "<br>",
+            "\n",
+            "<br>",
         )
         desc_len = len(j["full_description"] or "")
 

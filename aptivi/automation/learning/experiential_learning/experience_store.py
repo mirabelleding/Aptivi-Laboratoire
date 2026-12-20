@@ -70,7 +70,11 @@ SCHEMA = (
 _TERMINAL = re.compile(r"^RESULT:([^\s]+)[ \t]*$", re.MULTILINE)
 _EVIDENCE = re.compile(r"^EVIDENCE:[ \t]*[^\s]", re.MULTILINE)
 _CONTEXT = (
-    "ats", "agent", "model", "reasoning_effort", "workers",
+    "ats",
+    "agent",
+    "model",
+    "reasoning_effort",
+    "workers",
     "simplify_enabled",
 )
 
@@ -81,7 +85,9 @@ def attempt_key(attempt: sqlite3.Row) -> tuple[str, int]:
 
 def _telemetry_connection(path: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(
-        f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=2,
+        f"{path.resolve().as_uri()}?mode=ro",
+        uri=True,
+        timeout=2,
     )
     connection.row_factory = sqlite3.Row
 
@@ -89,26 +95,33 @@ def _telemetry_connection(path: Path) -> sqlite3.Connection:
 
 
 def read_attempt(
-    path: Path, attempt_id: int | None,
+    path: Path,
+    attempt_id: int | None,
 ) -> sqlite3.Row | None:
     if attempt_id is None or not path.is_file():
         return None
 
     try:
-        with closing(_telemetry_connection(path)) as connection:
+        with closing(
+            _telemetry_connection(path),
+        ) as connection:
             return connection.execute(
                 "SELECT * FROM attempt_usage WHERE attempt_id = ?",
                 (attempt_id,),
             ).fetchone()
 
     except (OSError, sqlite3.Error):
-        logger.warning("Could not read experience telemetry", exc_info=True)
+        logger.warning(
+            "Could not read experience telemetry",
+            exc_info=True,
+        )
 
         return None
 
 
 def ensure_experience(
-    connection: sqlite3.Connection, attempt: sqlite3.Row,
+    connection: sqlite3.Connection,
+    attempt: sqlite3.Row,
 ) -> None:
     connection.execute(
         """INSERT INTO experiences (
@@ -117,10 +130,15 @@ def ensure_experience(
            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(run_id, attempt_id) DO NOTHING""",
         (
-            *attempt_key(attempt), attempt["ats"], attempt["agent"],
-            attempt["model"], attempt["reasoning_effort"],
-            attempt["git_version"], attempt["workers"],
-            attempt["simplify_enabled"], attempt["dry_run"],
+            *attempt_key(attempt),
+            attempt["ats"],
+            attempt["agent"],
+            attempt["model"],
+            attempt["reasoning_effort"],
+            attempt["git_version"],
+            attempt["workers"],
+            attempt["simplify_enabled"],
+            attempt["dry_run"],
             attempt["started_at"],
         ),
     )
@@ -135,6 +153,7 @@ def select_lessons(
     efficiency_enabled: bool,
 ) -> list[dict]:
     """Rank applicable lessons; historical unscoped observations remain eligible."""
+
     if policy == "frequency" or attempt["ats"] is None:
         return [dict(row) for row in connection.execute(
             """SELECT category, observation, occurrences FROM lessons
@@ -189,14 +208,19 @@ def select_lessons(
            ORDER BY l.occurrences DESC, l.last_seen DESC,
                     l.observation_key, l.category""",
         (
-            attempt["ats"], attempt["simplify_enabled"],
+            attempt["ats"],
+            attempt["simplify_enabled"],
             int(efficiency_enabled),
-            *(attempt[field] for field in _CONTEXT), attempt["ats"],
+            *(attempt[field] for field in _CONTEXT),
+            attempt["ats"],
         ),
     )
+
     candidates = [
         Candidate(
-            row["category"], row["observation"], row["occurrences"],
+            row["category"],
+            row["observation"],
+            row["occurrences"],
             Posterior(row["successes"], row["failures"]),
             (row["duration"], row["tokens"], row["tools"])
             if row["duration"] is not None else None,
@@ -206,13 +230,15 @@ def select_lessons(
 
     if policy == "thompson_sampling":
         ranked = thompson_rank(
-            candidates, Random(seed),
+            candidates,
+            Random(seed),
             efficiency_enabled=efficiency_enabled,
         )
 
     elif policy == "posterior_mean":
         ranked = rank_candidates(
-            candidates, [c.posterior.mean for c in candidates],
+            candidates,
+            [c.posterior.mean for c in candidates],
             efficiency_enabled=efficiency_enabled,
         )
 
@@ -223,7 +249,8 @@ def select_lessons(
 
 
 def recorded_lessons(
-    connection: sqlite3.Connection, key: tuple[str, int],
+    connection: sqlite3.Connection,
+    key: tuple[str, int],
 ) -> list[dict]:
     return [dict(row) for row in connection.execute(
         """SELECT category, observation, occurrences FROM lesson_exposures
@@ -250,8 +277,10 @@ def record_selection(
            WHERE run_id = ? AND attempt_id = ? AND selection_policy IS NULL
              AND finished_at IS NULL""",
         (
-            policy, seed if policy == "thompson_sampling" else None,
-            int(efficiency_enabled and policy != "frequency"), *key,
+            policy,
+            seed if policy == "thompson_sampling" else None,
+            int(efficiency_enabled and policy != "frequency"),
+            *key,
         ),
     )
 
@@ -274,9 +303,14 @@ def record_selection(
            ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
         (
             (
-                *key, lesson["category"],
-                " ".join(lesson["observation"].split()).casefold(),
-                i, lesson["observation"], lesson["occurrences"],
+                *key,
+                lesson["category"],
+                " ".join(
+                    lesson["observation"].split(),
+                ).casefold(),
+                i,
+                lesson["observation"],
+                lesson["occurrences"],
             )
             for i, lesson in enumerate(lessons)
         ),
@@ -286,7 +320,8 @@ def record_selection(
 
 
 def mark_dispatched(
-    connection: sqlite3.Connection, key: tuple[str, int],
+    connection: sqlite3.Connection,
+    key: tuple[str, int],
 ) -> None:
     connection.execute(
         """UPDATE experiences SET dispatched = 1
@@ -311,17 +346,22 @@ def link_reflection(
         len(reports) == 1 and reports[0][1].lower() == outcome
     )
     evidence = terminal and bool(
-        _EVIDENCE.search(output[:reports[0].start()]),
+        _EVIDENCE.search(
+            output[:reports[0].start()],
+        ),
     )
+
     connection.execute(
         """UPDATE experiences SET reflection_id = ?, terminal_report = ?,
                evidence_reported = ?, submission_possible = ?
            WHERE run_id = ? AND attempt_id = ? AND reflection_id IS NULL
              AND finished_at IS NULL""",
         (
-            reflection_id, outcome if terminal else None,
+            reflection_id,
+            outcome if terminal else None,
             int(evidence),
-            int(submission_possible), *attempt_key(attempt),
+            int(submission_possible),
+            *attempt_key(attempt),
         ),
     )
 
@@ -332,15 +372,24 @@ def _acquire_lessons(
     reflection_id: int,
 ) -> None:
     payload = connection.execute(
-        "SELECT payload FROM reflections WHERE id = ?", (reflection_id,),
+        "SELECT payload FROM reflections WHERE id = ?",
+        (reflection_id,),
     ).fetchone()[0]
+
     lessons = {
-        (item["category"], " ".join(item["observation"].split()).casefold()):
+        (
+            item["category"],
+            " ".join(
+                item["observation"].split(),
+            ).casefold(),
+        ):
         item["observation"]
         for item in json.loads(payload)["lessons"]
     }
 
-    for (category, key), observation in sorted(lessons.items()):
+    for (category, key), observation in sorted(
+        lessons.items(),
+    ):
         connection.execute(
             """INSERT INTO lessons (category, observation_key, observation)
                VALUES (?, ?, ?) ON CONFLICT(category, observation_key)
@@ -348,6 +397,7 @@ def _acquire_lessons(
                              last_seen = CURRENT_TIMESTAMP""",
             (category, key, observation),
         )
+
         connection.execute(
             """INSERT INTO lesson_acquisitions VALUES (?, ?, ?, ?)""",
             (category, key, *attempt_key(attempt)),
@@ -355,7 +405,8 @@ def _acquire_lessons(
 
 
 def _efficiency(
-    connection: sqlite3.Connection, attempt: sqlite3.Row,
+    connection: sqlite3.Connection,
+    attempt: sqlite3.Row,
     values: tuple[int | None, ...],
 ) -> tuple[list[float | None], dict]:
     scores, baselines = [], {}
@@ -375,32 +426,40 @@ def _efficiency(
 
     for metric, value in zip(METRICS, values, strict=True):
         score, baseline, n = efficiency_reward(
-            value, [r[metric] for r in history if r[metric] is not None],
+            value,
+            [r[metric] for r in history if r[metric] is not None],
         )
         scores.append(score)
-        baselines[metric] = {"median": baseline, "observations": n}
+        baselines[metric] = {
+            "median": baseline,
+            "observations": n,
+        }
 
     return scores, baselines
 
 
 def finalize(
-    connection: sqlite3.Connection, attempt: sqlite3.Row,
+    connection: sqlite3.Connection,
+    attempt: sqlite3.Row,
 ) -> bool:
     """Finalize exactly once from committed telemetry, not agent claims alone."""
+
     if attempt["finished_at"] is None:
         return False
 
     ensure_experience(connection, attempt)
     key = attempt_key(attempt)
     experience = connection.execute(
-        "SELECT * FROM experiences WHERE run_id = ? AND attempt_id = ?", key,
+        "SELECT * FROM experiences WHERE run_id = ? AND attempt_id = ?",
+        key,
     ).fetchone()
 
     if experience["finished_at"] is not None:
         return False
 
     reward = success_reward(
-        attempt["status"], attempt["reason"],
+        attempt["status"],
+        attempt["reason"],
         dry_run=bool(attempt["dry_run"]),
         terminal_report=(
             experience["terminal_report"] == (
@@ -412,15 +471,18 @@ def finalize(
         submission_possible=bool(experience["submission_possible"]),
         dispatched=bool(experience["dispatched"]),
     )
+
     values = (
         attempt["duration_ms"],
         attempt["total_tokens"] if attempt["usage_complete"] else None,
         attempt["tool_calls"],
     )
+
     scores, baselines = (
         _efficiency(connection, attempt, values)
         if reward == 1 else ([None] * len(METRICS), {})
     )
+
     connection.execute(
         """UPDATE experiences SET finished_at = ?, status = ?, reason = ?,
                reward = ?, duration_ms = ?, total_tokens = ?, tool_calls = ?,
@@ -428,8 +490,14 @@ def finalize(
                tool_efficiency = ?, efficiency_baselines = ?
            WHERE run_id = ? AND attempt_id = ?""",
         (
-            attempt["finished_at"], attempt["status"], attempt["reason"],
-            reward, *values, *scores, json.dumps(baselines), *key,
+            attempt["finished_at"],
+            attempt["status"],
+            attempt["reason"],
+            reward,
+            *values,
+            *scores,
+            json.dumps(baselines),
+            *key,
         ),
     )
 
@@ -442,7 +510,11 @@ def finalize(
     if experience["reflection_id"] is not None and (
         reward == 1 or valid_dry_run
     ):
-        _acquire_lessons(connection, attempt, experience["reflection_id"])
+        _acquire_lessons(
+            connection,
+            attempt,
+            experience["reflection_id"],
+        )
 
     return True
 
@@ -457,7 +529,9 @@ def reconcile(connection: sqlite3.Connection, path: Path) -> None:
         return
 
     try:
-        with closing(_telemetry_connection(path)) as telemetry:
+        with closing(
+            _telemetry_connection(path),
+        ) as telemetry:
             completed = []
 
             for key in pending:
@@ -471,7 +545,10 @@ def reconcile(connection: sqlite3.Connection, path: Path) -> None:
                     completed.append(attempt)
 
     except (OSError, sqlite3.Error):
-        logger.warning("Could not reconcile experience telemetry", exc_info=True)
+        logger.warning(
+            "Could not reconcile experience telemetry",
+            exc_info=True,
+        )
 
         return
 
@@ -482,10 +559,13 @@ def reconcile(connection: sqlite3.Connection, path: Path) -> None:
 def success_book(connection: sqlite3.Connection) -> str:
     """Render a bounded diagnostic index without replaying agent transcripts."""
     lines = [
-        "# Success Book", "",
+        "# Success Book",
+        "",
         "Generated from finalized experiences with agent-reported submission "
-        "evidence. Not independent submission verification. Latest 100.", "",
+        "evidence. Not independent submission verification. Latest 100.",
+        "",
     ]
+
     rows = connection.execute(
         """WITH recent AS (
                SELECT run_id, attempt_id, ats, agent, model, git_version,
@@ -501,21 +581,27 @@ def success_book(connection: sqlite3.Connection) -> str:
     )
 
     def safe(value: object) -> str:
-        text = " ".join(str(value or "unknown").split())
+        text = " ".join(
+            str(value or "unknown").split(),
+        )
 
         return re.sub(r"([\\`*_<>\[\]#|])", r"\\\1", text)
 
     for _, group in groupby(rows, key=attempt_key):
         row = next(group)
-        lines.extend((
-            f"## {safe(row['run_id'])} / {row['attempt_id']}", "",
-            f"- ATS: {safe(row['ats'])}; backend: {safe(row['agent'])}; "
-            f"model: {safe(row['model'])}",
-            f"- Revision: {safe(row['git_version'])}; "
-            f"completed: {safe(row['finished_at'])}",
-            f"- Reflection ID: {row['reflection_id']}; "
-            f"duration (ms): {row['duration_ms']}", "",
-        ))
+        lines.extend(
+            (
+                f"## {safe(row['run_id'])} / {row['attempt_id']}",
+                "",
+                f"- ATS: {safe(row['ats'])}; backend: {safe(row['agent'])}; "
+                f"model: {safe(row['model'])}",
+                f"- Revision: {safe(row['git_version'])}; "
+                f"completed: {safe(row['finished_at'])}",
+                f"- Reflection ID: {row['reflection_id']}; "
+                f"duration (ms): {row['duration_ms']}",
+                "",
+            ),
+        )
 
         if row["observation"] is not None:
             lines.append(

@@ -251,7 +251,8 @@ def run_scoring(
             if rescore:
                 queue = prepare_work_queue(conn)
                 jobs = [
-                    dict(row) for row in conn.execute(
+                    dict(row)
+                    for row in conn.execute(
                         select(queue)
                         .where(
                             queue.c.full_description.is_not(None)
@@ -279,7 +280,10 @@ def run_scoring(
                 "distribution": [],
             }
 
-        log.info("Scoring %d jobs sequentially...", len(jobs))
+        log.info(
+            "Scoring %d jobs sequentially...",
+            len(jobs),
+        )
         t0 = time.time()
         scored = errors = 0
 
@@ -341,20 +345,25 @@ def run_scoring(
         elapsed = time.time() - t0
         log.info(
             "Done: %d scored, %d errors in %.1fs (%.1f jobs/sec)",
-            scored, errors, elapsed,
+            scored,
+            errors,
+            elapsed,
             scored / elapsed if elapsed > 0 else 0,
         )
 
         c = scores.c
         dist = conn.execute(
             select(
-                c.fit_score, func.count()
+                c.fit_score,
+                func.count(),
             )
             .where(
                 c.fit_score.is_not(None)
             )
             .group_by(c.fit_score)
-            .order_by(c.fit_score.desc()),
+            .order_by(
+                c.fit_score.desc(),
+            ),
         ).all()
 
         return {

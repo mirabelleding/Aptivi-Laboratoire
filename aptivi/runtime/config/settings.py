@@ -36,11 +36,14 @@ if _simplify_enabled not in {"true", "false"}:
 SIMPLIFY_ENABLED = _simplify_enabled == "true"
 
 EXPERIENCE_POLICY = os.getenv(
-    "APTIVI_EXPERIENCE_POLICY", "thompson_sampling",
+    "APTIVI_EXPERIENCE_POLICY",
+    "thompson_sampling",
 ).strip()
 
 if EXPERIENCE_POLICY not in {
-    "frequency", "posterior_mean", "thompson_sampling",
+    "frequency",
+    "posterior_mean",
+    "thompson_sampling",
 }:
     raise ValueError(
         "APTIVI_EXPERIENCE_POLICY must be frequency, posterior_mean "
@@ -48,7 +51,8 @@ if EXPERIENCE_POLICY not in {
     )
 
 _experience_efficiency = os.getenv(
-    "APTIVI_EXPERIENCE_EFFICIENCY", "false",
+    "APTIVI_EXPERIENCE_EFFICIENCY",
+    "false",
 ).strip().lower()
 
 if _experience_efficiency not in {"true", "false"}:
@@ -63,10 +67,14 @@ DEFAULTS = {
     "max_apply_attempts": 3,
     "poll_interval": 60,
     "window_size": _size_setting(
-        "APTIVI_WINDOW_SIZE", "1024,768", ",",
+        "APTIVI_WINDOW_SIZE",
+        "1024,768",
+        ",",
     ),
     "viewport": _size_setting(
-        "APTIVI_VIEWPORT_SIZE", "1280x900", "x",
+        "APTIVI_VIEWPORT_SIZE",
+        "1280x900",
+        "x",
     ),
     "apply_timeout": 600,
     "inactivity_timeout": 120,

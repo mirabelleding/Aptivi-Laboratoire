@@ -69,13 +69,16 @@ def worker_loop(
         if browser_manager is not None
         else BrowserManager()
     )
+
     worker_log = logging.LoggerAdapter(
-        logger, {"worker_id": worker_id},
+        logger,
+        {"worker_id": worker_id},
     )
     worker_log.info("Worker started")
     applied = 0
     failed = 0
     jobs_done = 0
+
     empty_polls = 0
     port = BASE_CDP_PORT + worker_id
 
@@ -142,7 +145,9 @@ def worker_loop(
         worker_log.info("Vacancy acquired; initializing attempt")
         attempt_start = time.monotonic()
         attempt_id = telemetry.start_attempt(
-            telemetry_run_id, worker_id, job,
+            telemetry_run_id,
+            worker_id,
+            job,
         )
         result = "interrupted"
         chrome_proc = None
@@ -186,9 +191,11 @@ def worker_loop(
 
                 if uncertain:
                     dashboard.record_application_result(
-                        worker_id, job["url"],
+                        worker_id,
+                        job["url"],
                         status="needs_review",
                     )
+
                     dashboard.add_event(
                         f"[W{worker_id}] Submission uncertain — review required",
                     )
@@ -236,7 +243,9 @@ def worker_loop(
                 status, reason = classify_result(result)
 
                 mark_result(
-                    job["url"], status, reason,
+                    job["url"],
+                    status,
+                    reason,
                     duration_ms=duration_ms,
                 )
 
@@ -277,7 +286,10 @@ def worker_loop(
 
             release_lock(job["url"])
 
-            worker_log.exception("Worker %d browser startup failed", worker_id)
+            worker_log.exception(
+                "Worker %d browser startup failed",
+                worker_id,
+            )
 
             dashboard.add_event(
                 f"[W{worker_id}] Browser startup failed",
@@ -295,7 +307,11 @@ def worker_loop(
             if result == "interrupted":
                 result = "failed:launcher_error"
 
-            worker_log.exception("Worker %d launcher error", worker_id)
+            worker_log.exception(
+                "Worker %d launcher error",
+                worker_id,
+            )
+
             dashboard.add_event(
                 f"[W{worker_id}] Launcher error: {str(e)[:40]}",
             )
@@ -314,14 +330,21 @@ def worker_loop(
             status, _, reason = result.partition(":")
 
             if status not in {
-                "applied", "dry_run", "skipped", "interrupted",
+                "applied",
+                "dry_run",
+                "skipped",
+                "interrupted",
                 "usage_exhausted",
             }:
                 status, reason = classify_result(result)
 
             telemetry.finish_attempt(
-                attempt_id, status, reason or None,
-                int((time.monotonic() - attempt_start) * 1000),
+                attempt_id,
+                status,
+                reason or None,
+                int(
+                    (time.monotonic() - attempt_start) * 1000,
+                ),
             )
 
             finalize_agent_experience(attempt_id)

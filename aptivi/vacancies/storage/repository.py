@@ -64,12 +64,14 @@ def get_stats(
         )
         .select_from(jobs_table),
     )
+
     stats["canonical_total"] = conn.scalar(
         select(
             func.count()
         )
         .select_from(canonical_vacancies),
     )
+
     stats["duplicate_records"] = conn.scalar(
         select(
             func.coalesce(
@@ -78,6 +80,7 @@ def get_stats(
             )
         ),
     )
+
     stats["active_vacancies"] = conn.scalar(
         select(
             func.count()
@@ -85,6 +88,7 @@ def get_stats(
         .select_from(canonical_vacancies)
         .where(canonical_vacancies.c.is_active == 1),
     )
+
     stats["excluded_by_employer"] = (
         stats["active_vacancies"]
         - conn.scalar(
@@ -108,13 +112,17 @@ def get_stats(
             ),
         )
     ]
+
     stats["pending_detail"] = conn.scalar(
-        select(func.count())
+        select(
+            func.count(),
+        )
         .select_from(queue)
         .where(
             queue.c.detail_scraped_at.is_(None)
         ),
     )
+
     stats["with_description"] = conn.scalar(
         select(
             func.count()
@@ -124,13 +132,17 @@ def get_stats(
             enrichment.c.full_description.is_not(None)
         ),
     )
+
     stats["detail_errors"] = conn.scalar(
-        select(func.count())
+        select(
+            func.count(),
+        )
         .select_from(enrichment)
         .where(
             enrichment.c.detail_error.is_not(None)
         ),
     )
+
     stats["scored"] = conn.scalar(
         select(
             func.count()
@@ -140,6 +152,7 @@ def get_stats(
             scores.c.fit_score.is_not(None)
         ),
     )
+
     stats["unscored"] = conn.scalar(
         select(
             func.count()
@@ -150,6 +163,7 @@ def get_stats(
             queue.c.fit_score.is_(None),
         ),
     )
+
     dist_rows = conn.execute(
         select(
             scores.c.fit_score,
@@ -169,21 +183,27 @@ def get_stats(
             scores.c.fit_score.desc()
         ),
     ).all()
+
     stats["score_distribution"] = [
         (score, total)
         for score, total, _ in dist_rows
     ]
+
     stats["applied_score_distribution"] = [
         (score, applied)
         for score, _, applied in dist_rows
     ]
+
     stats["applied"] = conn.scalar(
-        select(func.count())
+        select(
+            func.count(),
+        )
         .select_from(applications)
         .where(
             applications.c.applied_at.is_not(None)
         ),
     )
+
     application_counts = dict(
         conn.execute(
             select(
@@ -208,7 +228,9 @@ def get_stats(
     ):
         stats[status] = application_counts.get(status, 0)
     stats["ready_to_apply"] = conn.scalar(
-        select(func.count())
+        select(
+            func.count(),
+        )
         .select_from(queue)
         .where(
             queue.c.apply_status.is_(None),
@@ -297,10 +319,14 @@ def get_jobs_by_stage(
         ),
         "applied": c.applied_at.is_not(None),
     }
+
     stmt = (
         select(table)
         .where(
-            conditions.get(stage, true())
+            conditions.get(
+                stage,
+                true(),
+            )
         )
         .order_by(
             c.fit_score.desc().nulls_last(),

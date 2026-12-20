@@ -39,10 +39,15 @@ def private_write_text(path: Path, text: str) -> None:
             temporary = Path(file.name)
 
             if os.name == "posix":
-                os.fchmod(file.fileno(), 0o600)
+                os.fchmod(
+                    file.fileno(),
+                    0o600,
+                )
             file.write(text)
             file.flush()
-            os.fsync(file.fileno())
+            os.fsync(
+                file.fileno(),
+            )
 
         os.replace(temporary, path)
 
@@ -59,7 +64,9 @@ def private_append(path: Path, *, buffering: int = -1) -> TextIO:
 
     flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
     flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(
-        os, "O_NONBLOCK", 0,
+        os,
+        "O_NONBLOCK",
+        0,
     )
     fd = os.open(path, flags, 0o600)
 
@@ -78,7 +85,8 @@ def private_append(path: Path, *, buffering: int = -1) -> TextIO:
             os.fchmod(fd, 0o600)
 
         return os.fdopen(
-            fd, "a",
+            fd,
+            "a",
             encoding="utf-8",
             buffering=buffering,
         )
@@ -91,15 +99,21 @@ def private_append(path: Path, *, buffering: int = -1) -> TextIO:
 def known_secrets(profile: dict) -> tuple[str, ...]:
     """Collect known reusable credentials, not all personal information."""
     values = [profile.get("portal_credentials", {}).get("password")]
-    values.extend(os.environ.get(key) for key in (
-        "GEMINI_API_KEY", "OPENAI_API_KEY", "LLM_API_KEY",
-        "CAPSOLVER_API_KEY",
-        "ANTHROPIC_API_KEY",
-    ))
+    values.extend(
+        os.environ.get(key)
+        for key in (
+            "GEMINI_API_KEY",
+            "OPENAI_API_KEY",
+            "LLM_API_KEY",
+            "CAPSOLVER_API_KEY",
+            "ANTHROPIC_API_KEY",
+        )
+    )
 
     return tuple(
         dict.fromkeys(value for value in values if isinstance(
-            value, str,
+            value,
+            str,
         ) and value),
     )
 
@@ -107,7 +121,9 @@ def known_secrets(profile: dict) -> tuple[str, ...]:
 def redact_secrets(text: str, secrets: Iterable[str]) -> str:
     """Redact exact known secrets, including common JSON-escaped variants."""
     variants = {
-        variant for secret in secrets if secret
+        variant
+        for secret in secrets
+        if secret
         for variant in (
             secret,
             json.dumps(secret)[1:-1],
@@ -120,11 +136,14 @@ def redact_secrets(text: str, secrets: Iterable[str]) -> str:
         return text
 
     pattern = re.compile(
-        "|".join(re.escape(value) for value in sorted(
-            variants,
-            key=len,
-            reverse=True,
-        )),
+        "|".join(
+            re.escape(value)
+            for value in sorted(
+                variants,
+                key=len,
+                reverse=True,
+            )
+        ),
     )
 
     return pattern.sub("[REDACTED]", text)
@@ -136,7 +155,9 @@ class _RedactedWriter:
         self._secrets = secrets
 
     def write(self, text: str) -> int:
-        return self._file.write(redact_secrets(text, self._secrets))
+        return self._file.write(
+            redact_secrets(text, self._secrets),
+        )
 
     def flush(self) -> None:
         self._file.flush()
@@ -151,4 +172,7 @@ def redacted_log(
 ) -> Iterator[_RedactedWriter]:
     """Redact known credential values at the application log write boundary."""
     with private_append(path, buffering=buffering) as file:
-        yield _RedactedWriter(file, tuple(secrets))
+        yield _RedactedWriter(
+            file,
+            tuple(secrets),
+        )

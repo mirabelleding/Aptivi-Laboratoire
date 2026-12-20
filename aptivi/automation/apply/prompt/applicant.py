@@ -13,9 +13,18 @@ def _build_profile_summary(profile: dict) -> str:
     work_auth = profile["work_authorization"]
     experience = profile.get("experience", {})
     availability = profile.get("availability", {})
-    address = ", ".join(personal[key] for key in (
-        "address", "city", "province_state", "country", "postal_code"
-    ) if personal.get(key))
+
+    address = ", ".join(
+        personal[key]
+        for key in (
+            "address",
+            "city",
+            "province_state",
+            "country",
+            "postal_code",
+        )
+        if personal.get(key)
+    )
 
     lines = [
         f"Legal name: {personal['full_name']}",
@@ -23,6 +32,7 @@ def _build_profile_summary(profile: dict) -> str:
         f"Phone: {personal['phone']}",
         f"Address: {address}",
     ]
+
     fields = (
         ("Preferred name", personal.get("preferred_name")),
         ("LinkedIn", personal.get("linkedin_url")),
@@ -39,8 +49,11 @@ def _build_profile_summary(profile: dict) -> str:
         ("Education", experience.get("education_level")),
         ("Available", availability.get("earliest_start_date")),
     )
-    lines.extend(f"{label}: {_display(value)}" for label, value in fields
-                 if value is not None and value != "")
+    lines.extend(
+        f"{label}: {_display(value)}"
+        for label, value in fields
+        if value is not None and value != ""
+    )
 
     for title, entries in (
         (
@@ -54,8 +67,11 @@ def _build_profile_summary(profile: dict) -> str:
     ):
         if entries:
             lines.append(f"\n{title}:")
-            lines.extend(f"{key}: {_display(value)}" for key, value in entries.items()
-                         if value is not None)
+            lines.extend(
+                f"{key}: {_display(value)}"
+                for key, value in entries.items()
+                if value is not None
+            )
 
     if aliases := profile.get("education_field_aliases"):
         lines.append("\nField-of-study taxonomy alternatives:")
@@ -82,6 +98,7 @@ def _build_location_check(profile: dict, search_config: dict) -> str:
     )
     accepted = location.get("accept_patterns") or [city]
     preferences = profile.get("employment_preferences", {})
+
     employment_types = preferences.get(
         "employment_types",
         ["permanent"],
@@ -136,6 +153,7 @@ def _build_salary_section(profile: dict) -> str:
     target = int(comp["salary_expectation"])
     minimum = comp.get("salary_range_min")
     maximum = comp.get("salary_range_max")
+
     minimum = target if minimum is None else minimum
     maximum = target if maximum is None else maximum
 

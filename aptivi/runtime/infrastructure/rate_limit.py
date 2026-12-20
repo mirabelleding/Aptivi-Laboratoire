@@ -27,7 +27,10 @@ def retry_after_seconds(value: str | None) -> float | None:
     try:
         seconds = int(value.strip())
 
-        return max(0.0, float(seconds))
+        return max(
+            0.0,
+            float(seconds),
+        )
 
     except (ValueError, OverflowError):
         try:
@@ -75,6 +78,7 @@ class RequestBudget:
         self.max_retries = max_retries
         self.cooldown = cooldown
         self.max_wait = max_wait
+
         self.backoff = backoff
         self._lock = threading.RLock()
         self._next = 0.0
@@ -129,7 +133,8 @@ class RequestBudget:
                         status is None and isinstance(
                             exc,
                             (
-                                URLError, httpx.TransportError,
+                                URLError,
+                                httpx.TransportError,
                                 TimeoutError,
                             ),
                         )
@@ -138,7 +143,8 @@ class RequestBudget:
                     if not transient:
                         raise
                     delay = self.backoff * (2 ** attempt) + random.uniform(
-                        0, self.backoff,
+                        0,
+                        self.backoff,
                     )
 
                     if status == 429:
@@ -177,8 +183,10 @@ class RequestBudget:
                         self.name,
                         status or "transport error",
                         attempt + 1,
-                        self.max_retries, delay,
+                        self.max_retries,
+                        delay,
                     )
+
                     self._next = max(
                         self._next,
                         time.monotonic() + delay,
@@ -195,7 +203,9 @@ def configure_discovery(search):
     with _registry_lock:
         _budgets.clear()
         _settings.clear()
-        _settings.update(search.get("discovery", {}))
+        _settings.update(
+            search.get("discovery", {}),
+        )
 
 
 def budget_for(provider):
@@ -208,11 +218,16 @@ def budget_for(provider):
                         1 / float(
                             _settings.get("requests_per_second", 1),
                         ))
+
             _budgets[provider] = RequestBudget(
                 provider,
                 interval=interval,
-                max_retries=int(_settings.get("max_retries", 2)),
-                cooldown=float(_settings.get("cooldown_seconds", 60)),
+                max_retries=int(
+                    _settings.get("max_retries", 2),
+                ),
+                cooldown=float(
+                    _settings.get("cooldown_seconds", 60),
+                ),
                 max_wait=float(
                     _settings.get("max_retry_wait_seconds", 120),
                 ),
@@ -235,11 +250,15 @@ def browser_budget(url):
     domains = {
         "linkedin": ("linkedin.com",),
         "indeed": (
-            "indeed.com", "indeed.ca", "indeed.co.uk",
+            "indeed.com",
+            "indeed.ca",
+            "indeed.co.uk",
             "indeed.com.au",
         ),
         "glassdoor": (
-            "glassdoor.com", "glassdoor.ca", "glassdoor.co.uk",
+            "glassdoor.com",
+            "glassdoor.ca",
+            "glassdoor.co.uk",
         ),
         "zip_recruiter": ("ziprecruiter.com",),
     }

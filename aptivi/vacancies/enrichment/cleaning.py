@@ -7,8 +7,11 @@ def extract_main_content(page) -> str:
     """Extract the main content area, stripped of navigation noise."""
 
     for sel in [
-        "main", "article", '[role="main"]',
-        "#content", ".content",
+        "main",
+        "article",
+        '[role="main"]',
+        "#content",
+        ".content",
     ]:
         try:
             el = page.query_selector(sel)
@@ -54,9 +57,15 @@ def clean_content_html(html: str) -> str:
 
         for attr, val in list(tag.attrs.items()):
             if attr in (
-                "id", "href", "class",
-                "role", "aria-label", "data-testid",
-                "name", "for", "type",
+                "id",
+                "href",
+                "class",
+                "role",
+                "aria-label",
+                "data-testid",
+                "name",
+                "for",
+                "type",
             ):
                 if attr == "class":
                     classes = (
@@ -64,6 +73,7 @@ def clean_content_html(html: str) -> str:
                         if isinstance(val, list)
                         else val.split()
                     )
+
                     kept = [
                         c
                         for c in classes
@@ -99,7 +109,14 @@ def clean_description(text: str) -> str:
             br.replace_with("\n")
 
         for tag in soup.find_all([
-            "p", "div", "h1", "h2", "h3", "h4", "li", "tr",
+            "p",
+            "div",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "li",
+            "tr",
         ]):
             tag.insert_before("\n")
             tag.insert_after("\n")

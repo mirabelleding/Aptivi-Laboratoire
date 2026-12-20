@@ -13,7 +13,11 @@ log = logging.getLogger(__name__)
 
 def collect_detail_intelligence(page) -> dict:
     """Collect signals from a detail page. Lighter than discovery -- no API interception."""
-    intel: dict = {"json_ld": [], "page_title": "", "final_url": ""}
+    intel: dict = {
+        "json_ld": [],
+        "page_title": "",
+        "final_url": "",
+    }
 
     intel["page_title"] = page.title()
     intel["final_url"] = page.url
@@ -22,7 +26,9 @@ def collect_detail_intelligence(page) -> dict:
         'script[type="application/ld+json"]',
     ):
         try:
-            data = json.loads(el.inner_text())
+            data = json.loads(
+                el.inner_text(),
+            )
             intel["json_ld"].append(data)
 
         except Exception:
@@ -230,7 +236,10 @@ def extract_with_llm(page, url: str) -> dict:
     content = extract_main_content(page)
 
     if not content:
-        return {"full_description": None, "application_url": None}
+        return {
+            "full_description": None,
+            "application_url": None,
+        }
 
     title = ""
 
@@ -251,7 +260,12 @@ def extract_with_llm(page, url: str) -> dict:
         t0 = time.time()
         raw = client.ask(prompt, temperature=0.0, max_tokens=4096)
         elapsed = time.time() - t0
-        log.info("LLM: %d chars in, %.1fs", len(prompt), elapsed)
+
+        log.info(
+            "LLM: %d chars in, %.1fs",
+            len(prompt),
+            elapsed,
+        )
 
         from aptivi.automation.ai.llm.parsing import (
             extract_scraping_json as extract_json,
@@ -271,4 +285,7 @@ def extract_with_llm(page, url: str) -> dict:
     except Exception as e:
         log.error("LLM ERROR: %s", e)
 
-        return {"full_description": None, "application_url": None}
+        return {
+            "full_description": None,
+            "application_url": None,
+        }

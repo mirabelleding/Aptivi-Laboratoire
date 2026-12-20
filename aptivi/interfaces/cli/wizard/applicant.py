@@ -16,11 +16,13 @@ console = Console()
 
 
 def _setup_resume() -> None:
-    console.print(Panel(
-        "[bold]Step 1: Résumé[/bold]\n"
-        "Supply your existing résumé PDF and matching text or LaTeX source.\n"
-        "Aptivi does not generate application documents."
-    ))
+    console.print(
+        Panel(
+            "[bold]Step 1: Résumé[/bold]\n"
+            "Supply your existing résumé PDF and matching text or LaTeX source.\n"
+            "Aptivi does not generate application documents."
+        ),
+    )
 
     for label, suffixes in (
         ("Master résumé PDF", (".pdf",)),
@@ -35,7 +37,9 @@ def _setup_resume() -> None:
             if not path_str:
                 break
 
-            src = Path(path_str.strip('"').strip("'")).expanduser()
+            src = Path(
+                path_str.strip('"').strip("'"),
+            ).expanduser()
 
             if not src.is_file() or src.suffix.lower() not in suffixes:
                 console.print(
@@ -205,6 +209,7 @@ def _setup_profile() -> dict:
             "Minimum annual salary",
             default=salary,
         )
+
         maximum = IntPrompt.ask(
             "Maximum annual salary",
             default=salary,
@@ -231,10 +236,12 @@ def _setup_profile() -> dict:
         "Current/most recent job title",
         default="",
     )
+
     target_role = Prompt.ask(
         "Target role (what you're applying for, e.g. 'Senior Backend Engineer')",
         default=current_title,
     )
+
     profile["experience"] = {
         "years_of_experience_total": Prompt.ask(
             "Years of professional experience",
@@ -254,10 +261,12 @@ def _setup_profile() -> dict:
     frameworks = Prompt.ask("Frameworks & libraries", default="")
     databases = Prompt.ask("Databases", default="")
     devops = Prompt.ask("DevOps & infrastructure", default="")
+
     tools = Prompt.ask(
         "Tools & platforms (e.g. Docker, AWS, Git)",
         default="",
     )
+
     profile["skills_boundary"] = {
         "programming_languages": [
             s.strip()
@@ -274,8 +283,16 @@ def _setup_profile() -> dict:
             for s in databases.split(",")
             if s.strip()
         ],
-        "devops": [s.strip() for s in devops.split(",") if s.strip()],
-        "tools": [s.strip() for s in tools.split(",") if s.strip()],
+        "devops": [
+            s.strip()
+            for s in devops.split(",")
+            if s.strip()
+        ],
+        "tools": [
+            s.strip()
+            for s in tools.split(",")
+            if s.strip()
+        ],
     }
 
     # -- Applicant résumé facts --
@@ -287,6 +304,7 @@ def _setup_profile() -> dict:
         "Companies (comma-separated)",
         default="",
     )
+
     projects = Prompt.ask(
         "Projects (comma-separated)",
         default="",
@@ -296,6 +314,7 @@ def _setup_profile() -> dict:
         "Verified metrics (e.g. '99.9% uptime, 50k users')",
         default="",
     )
+
     profile["resume_facts"] = {
         "preserved_companies": [
             s.strip()
@@ -333,25 +352,29 @@ def _setup_profile() -> dict:
 
     profile["education_field_aliases"] = {}
 
-    profile["screening_answers"] = dict.fromkeys((
-        "requires_reasonable_accommodation",
-        "willing_to_relocate",
-        "willing_to_travel",
-    ))
+    profile["screening_answers"] = dict.fromkeys(
+        (
+            "requires_reasonable_accommodation",
+            "willing_to_relocate",
+            "willing_to_travel",
+        ),
+    )
 
-    profile["consent"] = dict.fromkeys((
-        "recruitment_portal_terms",
-        "recruitment_data_processing",
-        "future_opportunities",
-        "marketing_communications",
-        "background_check",
-        "interview_recording",
-        "interview_transcription",
-        "ai_assisted_evaluation",
-        "biometric_analysis",
-        "secondary_data_usage",
-        "legal_waivers",
-    ))
+    profile["consent"] = dict.fromkeys(
+        (
+            "recruitment_portal_terms",
+            "recruitment_data_processing",
+            "future_opportunities",
+            "marketing_communications",
+            "background_check",
+            "interview_recording",
+            "interview_transcription",
+            "ai_assisted_evaluation",
+            "biometric_analysis",
+            "secondary_data_usage",
+            "legal_waivers",
+        ),
+    )
 
     profile["eeo_voluntary"].update({
         "sex": None,
@@ -361,7 +384,12 @@ def _setup_profile() -> dict:
     # -- Application instruction --
     profile["application_instructions"] = []
     # Save only a validated profile.
-    validate_config(profile, ProfileConfig, str(PROFILE_PATH))
+    validate_config(
+        profile,
+        ProfileConfig,
+        str(PROFILE_PATH),
+    )
+
     private_write_text(
         PROFILE_PATH,
         json.dumps(profile, indent=2, ensure_ascii=False),

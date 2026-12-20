@@ -16,7 +16,8 @@ from aptivi.runtime.config import paths as config_paths
 
 def test_lock_rejects_other_process_and_releases(tmp_path):
     command = [
-        sys.executable, "-c",
+        sys.executable,
+        "-c",
         "import sys; from pathlib import Path; "
         "from aptivi.automation.apply.execution.lifecycle "
         "import application_run_lock; "
@@ -26,11 +27,17 @@ def test_lock_rejects_other_process_and_releases(tmp_path):
     ]
 
     with application_run_lock(tmp_path):
-        result = subprocess.run(command, capture_output=True, text=True)
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+        )
+
         assert result.returncode != 0
         assert "RunAlreadyActiveError" in result.stderr
 
     result = subprocess.run(command, capture_output=True, text=True)
+
     assert result.returncode == 0, result.stderr
     assert (tmp_path / ".apply.lock").exists()
 
@@ -44,14 +51,22 @@ def test_lock_releases_on_exception(tmp_path):
         pass
 
 
-def test_run_logs_survive_empty_queue_and_redact(tmp_path, monkeypatch):
-    monkeypatch.setattr(config_loaders, "load_profile", lambda: {
-        "portal_credentials": {"password": "test-password-123"},
-    })
+def test_run_logs_survive_empty_queue_and_redact(
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        config_loaders,
+        "load_profile",
+        lambda: {
+            "portal_credentials": {"password": "test-password-123"},
+        },
+    )
     monkeypatch.setenv("OPENAI_API_KEY", "test-api-key-456")
     package_logger = logging.getLogger("aptivi")
     original_handlers = list(package_logger.handlers)
     original_level = package_logger.level
+
     worker = logging.LoggerAdapter(
         logging.getLogger("aptivi.test.worker"),
         {"worker_id": 0},
@@ -76,6 +91,7 @@ def test_run_logs_survive_empty_queue_and_redact(tmp_path, monkeypatch):
         assert "Launcher failed" in text
         assert "ValueError" in text
         assert "[REDACTED]" in text
+
         assert "test-password-123" not in text
         assert "test-api-key-456" not in text
 
@@ -98,34 +114,46 @@ def test_early_exception_persisted(tmp_path, monkeypatch):
             raise ValueError("startup failure")
 
     text = (tmp_path / "pipeline.log").read_text()
+
     assert "Application run failed" in text
     assert "ValueError: startup failure" in text
     assert "Application run ended" in text
 
 
 def test_runner_rejects_second_run_before_creating_logs(
-    tmp_path, monkeypatch,
+    tmp_path,
+    monkeypatch,
 ):
     from aptivi.automation.apply.execution import runner
 
     monkeypatch.setattr(config_paths, "APP_DIR", tmp_path)
     monkeypatch.setattr(config_paths, "LOG_DIR", tmp_path / "logs")
     monkeypatch.setattr(
-        config_paths, "ensure_dirs", lambda: config_paths.LOG_DIR.mkdir(exist_ok=True),
+        config_paths,
+        "ensure_dirs",
+        lambda: config_paths.LOG_DIR.mkdir(exist_ok=True),
     )
     monkeypatch.setattr(config_loaders, "load_profile", lambda: {})
     calls = []
+
     monkeypatch.setattr(runner, "_run", lambda *a, **k: calls.append(1))
 
     with application_run_lock(tmp_path):
-        with pytest.raises(SystemExit, match="Another application run"):
+        with pytest.raises(
+            SystemExit,
+            match="Another application run",
+        ):
             runner.main()
 
     assert not list(config_paths.LOG_DIR.iterdir())
     assert not calls
     runner.main()
+
     assert calls == [1]
-    assert len(list(config_paths.LOG_DIR.glob("*/pipeline.log"))) == 1
+
+    assert len(
+        list(config_paths.LOG_DIR.glob("*/pipeline.log")),
+    ) == 1
 
 
 def test_empty_worker_writes_diagnostics(tmp_path, monkeypatch):
@@ -144,7 +172,8 @@ def test_empty_worker_writes_diagnostics(tmp_path, monkeypatch):
     with run_logging(tmp_path):
         initialize_worker_logs(tmp_path, 1)
         assert worker.worker_loop(
-            dashboard=Dashboard(), browser_manager=object(),
+            dashboard=Dashboard(),
+            browser_manager=object(),
             log_dir=tmp_path,
         ) == (0, 0)
 
@@ -169,10 +198,12 @@ def test_acquisition_failure_is_logged(tmp_path, monkeypatch):
         with run_logging(tmp_path):
             initialize_worker_logs(tmp_path, 1)
             worker.worker_loop(
-                dashboard=Dashboard(), browser_manager=object(),
+                dashboard=Dashboard(),
+                browser_manager=object(),
                 log_dir=tmp_path,
             )
 
     text = (tmp_path / "worker-0.log").read_text()
+
     assert "Vacancy acquisition failed" in text
     assert "RuntimeError: database unavailable" in text

@@ -17,6 +17,7 @@ def test_config_preserves_dynamic_mappings_without_mutating():
         "ats_sources": ["ashby"],
         "glassdoor_location_map": {"Toronto": "Toronto, ON"},
     }
+
     assert validate_config(cfg, SearchConfig, "searches.yaml") is cfg
     profile = {
         "skills_boundary": {"custom_category": ["Python"]},
@@ -24,8 +25,12 @@ def test_config_preserves_dynamic_mappings_without_mutating():
         "education_field_aliases": {
             "Mathematics": ["Applied Mathematics"],
         },
-        "eeo_voluntary": {"gender": "Woman", "veteran_status": False},
+        "eeo_voluntary": {
+            "gender": "Woman",
+            "veteran_status": False,
+        },
     }
+
     assert (
         validate_config(profile, ProfileConfig, "profile.json")
         is profile
@@ -60,7 +65,8 @@ def test_config_preserves_dynamic_mappings_without_mutating():
                     "typo": "x",
                 },
             },
-            ProfileConfig, "personal.typo",
+            ProfileConfig,
+            "personal.typo",
         ),
         (
             {"availability": {"unexpected": True}},
@@ -105,7 +111,8 @@ def test_config_preserves_dynamic_mappings_without_mutating():
         ),
         (
             {"window_size": "1200x1060"},
-            ExecutionSettings, "window_size",
+            ExecutionSettings,
+            "window_size",
         ),
         ({"viewport": "0x900"}, ExecutionSettings, "viewport"),
     ],
@@ -131,16 +138,20 @@ def test_packaged_configs_validate():
     searches = yaml.safe_load(
         (config_paths.CONFIG_DIR / "searches.default.yaml").read_text(encoding="utf-8"),
     )
+
     assert (
         validate_config(profile, ProfileConfig, "profile.json")
         is profile
     )
+
     assert (
         validate_config(searches, SearchConfig, "searches.yaml")
         is searches
     )
+
     assert validate_config(
-        config_settings.DEFAULTS, ExecutionSettings,
+        config_settings.DEFAULTS,
+        ExecutionSettings,
         "execution defaults",
     ) is config_settings.DEFAULTS
 
@@ -182,24 +193,41 @@ def test_no_secret_in_validation_error():
     with pytest.raises(ConfigError) as err:
         validate_config(
             {"portal_credentials": "secret-password"},
-            ProfileConfig, "profile.json",
+            ProfileConfig,
+            "profile.json",
         )
+
     assert "secret-password" not in str(err.value)
 
 
 def test_discovery_statuses():
     failed = DiscoveryResult.from_provider(
         "jobspy",
-        {"queries": 18, "errors": 18, "failed": 18},
+        {
+            "queries": 18,
+            "errors": 18,
+            "failed": 18,
+        },
     )
+
     ok = DiscoveryResult.from_provider(
         "ashby",
-        {"attempted": 1, "new": 0},
+        {
+            "attempted": 1,
+            "new": 0,
+        },
     )
+
     partial = DiscoveryResult.from_provider(
         "smartextract",
-        {"total": 2, "passed": 1, "failed": 0, "errors": 1},
+        {
+            "total": 2,
+            "passed": 1,
+            "failed": 0,
+            "errors": 1,
+        },
     )
+
     assert (
         (failed.status, ok.status, partial.status)
         == ("failed", "ok", "partial")

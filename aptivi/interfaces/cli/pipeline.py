@@ -27,7 +27,9 @@ def run(
         ),
     ),
     workers: int = typer.Option(
-        1, "--workers", "-w",
+        1,
+        "--workers",
+        "-w",
         min=1,
         help="Default enrichment threads; discovery is capped by search configuration.",
     ),
@@ -44,15 +46,18 @@ def run(
         help="Override enrichment worker count.",
     ),
     stream: bool = typer.Option(
-        False, "--stream",
+        False,
+        "--stream",
         help="Run stages concurrently (streaming mode).",
     ),
     source: Optional[list[str]] = typer.Option(
-        None, "--source",
+        None,
+        "--source",
         help="Discovery provider; repeat to select multiple.",
     ),
     dry_run: bool = typer.Option(
-        False, "--dry-run",
+        False,
+        "--dry-run",
         help="Preview stages without executing.",
     ),
 ) -> None:
@@ -87,7 +92,11 @@ def run(
         load_search_config()
 
     except ConfigError as exc:
-        console.print(str(exc), style="red", markup=False)
+        console.print(
+            str(exc),
+            style="red",
+            markup=False,
+        )
 
         raise typer.Exit(code=1) from None
 

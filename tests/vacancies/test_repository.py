@@ -40,8 +40,15 @@ def database(tmp_path, monkeypatch):
 def test_store_jobs_exclusions_and_duplicate_counts(database):
     db, search = database
     records = [
-        {"url": "one", "employer": "Acme Ltd"},
-        {"url": "two", "company": "Other", "title": "Original"},
+        {
+            "url": "one",
+            "employer": "Acme Ltd",
+        },
+        {
+            "url": "two",
+            "company": "Other",
+            "title": "Original",
+        },
         {"url": "three"},
         {"url": None},
     ]
@@ -53,28 +60,31 @@ def test_store_jobs_exclusions_and_duplicate_counts(database):
             "board",
             "css_selectors",
         ) == (2, 0)
+
         assert store_jobs(
             conn,
             records,
             "board",
             "css_selectors",
         ) == (0, 2)
+
         assert store_jobs(
             conn,
             [
                 {
                     "url": "two",
                     "employer": "Different",
-                    "title": "New"
+                    "title": "New",
                 },
                 {
                     "url": "three",
-                    "employer": "Acme Incorporated"
+                    "employer": "Acme Incorporated",
                 },
             ],
             "board",
             "css_selectors",
         ) == (0, 1)
+
         stored = conn.execute(
             select(
                 jobs.c.url,
@@ -83,6 +93,7 @@ def test_store_jobs_exclusions_and_duplicate_counts(database):
             )
             .order_by(jobs.c.url),
         ).all()
+
         assert stored == [
             ("three", None, "Acme Incorporated"),
             ("two", "Original", "Other"),
@@ -116,7 +127,7 @@ def test_driver_failure_not_counted_as_duplicate(database):
             [
                 {
                     "url": "one",
-                    "title": {"invalid": "value"}
+                    "title": {"invalid": "value"},
                 }
             ],
             "board",
@@ -145,12 +156,14 @@ def test_stage_selection_and_thresholds(database):
             "board",
             "api",
         )
+
         ids = {
             url: job_id
             for url, job_id in conn.execute(
                 select(jobs.c.url, jobs.c.job_id),
             )
         }
+
         conn.execute(
             enrichment.insert(),
             [
@@ -162,14 +175,25 @@ def test_stage_selection_and_thresholds(database):
                 for name in ("enriched", "ready", "applied", "failed")
             ],
         )
+
         conn.execute(
             scores.insert(),
             [
-                {"job_id": ids["ready"], "fit_score": 7},
-                {"job_id": ids["applied"], "fit_score": 9},
-                {"job_id": ids["failed"], "fit_score": 8},
+                {
+                    "job_id": ids["ready"],
+                    "fit_score": 7,
+                },
+                {
+                    "job_id": ids["applied"],
+                    "fit_score": 9,
+                },
+                {
+                    "job_id": ids["failed"],
+                    "fit_score": 8,
+                },
             ],
         )
+
         conn.execute(
             applications.insert(),
             [
@@ -185,6 +209,7 @@ def test_stage_selection_and_thresholds(database):
                 },
             ],
         )
+
         expected = {
             "pending_detail": ["new"],
             "pending_score": ["enriched"],
@@ -195,20 +220,25 @@ def test_stage_selection_and_thresholds(database):
 
         for stage, urls in expected.items():
             assert [
-                row["url"] for row in get_jobs_by_stage(conn, stage)
+                row["url"]
+                for row in get_jobs_by_stage(conn, stage)
             ] == urls
+
         assert not get_jobs_by_stage(
             conn,
             "pending_apply",
             min_score=8,
         )
+
         assert not get_jobs_by_stage(
             conn,
             "applied",
             min_score=10,
         )
+
         assert [
-            row["url"] for row
+            row["url"]
+            for row
             in get_jobs_by_stage(
                 conn,
                 "scored",
@@ -216,19 +246,25 @@ def test_stage_selection_and_thresholds(database):
                 limit=1,
             )
         ] == ["applied"]
-        assert len(get_jobs_by_stage(conn, limit=0)) == 5
+
+        assert len(
+            get_jobs_by_stage(conn, limit=0),
+        ) == 5
 
         pending = get_jobs_by_stage(
             conn,
             "pending_detail",
         )[0]
+
         assert pending["job_id"] == ids["new"]
         assert pending["apply_attempts"] == 0
         assert pending["fit_score"] is None
         assert pending["full_description"] is None
 
 
-def test_alias_policy_is_reversible_and_does_not_mutate_state(database):
+def test_alias_policy_is_reversible_and_does_not_mutate_state(
+    database
+):
     db, search = database
     direct = "https://boards.greenhouse.io/acme/jobs/123"
     alias = "https://job-boards.greenhouse.io/acme/jobs/123"
@@ -243,11 +279,16 @@ def test_alias_policy_is_reversible_and_does_not_mutate_state(database):
                 ),
             ).inserted_primary_key[0]
 
-            conn.execute(scores.insert().values(job_id=job_id, fit_score=9))
+            conn.execute(
+                scores.insert()
+                .values(job_id=job_id, fit_score=9),
+            )
         queue = prepare_work_queue(conn)
 
         assert conn.scalar(
-            select(func.count())
+            select(
+                func.count(),
+            )
             .select_from(queue)
         ) == 0
         assert get_stats(conn)["canonical_total"] == 1
@@ -255,9 +296,14 @@ def test_alias_policy_is_reversible_and_does_not_mutate_state(database):
         assert not get_jobs_by_stage(conn, "pending_apply")
 
         search["exclude_employers"] = []
-        assert len(get_jobs_by_stage(conn, "pending_apply")) == 1
+
+        assert len(
+            get_jobs_by_stage(conn, "pending_apply"),
+        ) == 1
         assert conn.scalar(
-            select(func.count())
+            select(
+                func.count(),
+            )
             .select_from(jobs)
         ) == 2
 
@@ -279,8 +325,15 @@ def test_concurrent_discovery_counts_one_source_record(database):
             )
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = [pool.submit(discover) for _ in range(2)]
-        assert sorted(result.result(timeout=15) for result in results) == [
+        results = [
+            pool.submit(discover)
+            for _ in range(2)
+        ]
+
+        assert sorted(
+            result.result(timeout=15)
+            for result in results
+        ) == [
             (0, 1),
             (1, 0),
         ]

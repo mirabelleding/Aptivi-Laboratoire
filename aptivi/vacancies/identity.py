@@ -26,7 +26,11 @@ def ats_identity(url: str | None) -> str | None:
 
     if parsed.scheme not in ("http", "https"):
         return None
-    parts = [part for part in parsed.path.split("/") if part]
+    parts = [
+        part
+        for part in parsed.path.split("/")
+        if part
+    ]
 
     if host in {
         "boards.greenhouse.io",
@@ -135,7 +139,10 @@ def register_identity_claim_predicate(conn: Connection) -> None:
         key = canonical_job_identity(url, apply_url)
 
         if key:
-            protected.setdefault(key, set()).add(url)
+            protected.setdefault(
+                key,
+                set(),
+            ).add(url)
 
     def available(
         url: str | None,
@@ -143,7 +150,10 @@ def register_identity_claim_predicate(conn: Connection) -> None:
     ) -> bool:
         key = canonical_job_identity(url, apply_url)
 
-        return not key or not (protected.get(key, set()) - {url})
+        return not key or not (protected.get(
+            key,
+            set(),
+        ) - {url})
 
     conn.connection.driver_connection.create_function(
         "unique_application_candidate",

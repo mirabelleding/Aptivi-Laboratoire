@@ -40,7 +40,8 @@ _VERIFICATION = re.compile(
 
 _ATS_DOMAINS = {
     "greenhouse": (
-        "greenhouse.io", "greenhouse.com",
+        "greenhouse.io",
+        "greenhouse.com",
         "greenhouse-mail.io",
     ),
     "lever": ("lever.co",),
@@ -182,8 +183,10 @@ def build_mail_context(job: dict) -> str:
 
     return (
         json.dumps(
-            {"scope": scope,
-             "started_at": time.time()}
+            {
+                "scope": scope,
+                "started_at": time.time(),
+            }
         )
         if scope
         else ""
@@ -192,17 +195,34 @@ def build_mail_context(job: dict) -> str:
 
 def _tenant_matches(value: str, tenant: str) -> bool:
     # Compare words or consecutive words, allowing spaces in board names.
-    words = re.findall(r"[a-z0-9]+", value.casefold())
-    target = "".join(re.findall(r"[a-z0-9]+", tenant.casefold()))
+    words = re.findall(
+        r"[a-z0-9]+",
+        value.casefold(),
+    )
+
+    target = "".join(
+        re.findall(
+            r"[a-z0-9]+",
+            tenant.casefold(),
+        ),
+    )
 
     if len(target) < 3:
         return target in words
 
-    return any("".join(words[i:j]) == target
-               for i in range(len(words)) for j in range(
-                   i + 1,
-                   min(i + 5, len(words) + 1),
-               ))
+    return any(
+        "".join(words[i:j]) == target
+        for i in range(
+            len(words),
+        )
+        for j in range(
+            i + 1,
+            min(
+                i + 5,
+                len(words) + 1,
+            ),
+        )
+    )
 
 
 def classify_metadata(
@@ -221,13 +241,16 @@ def classify_metadata(
     if not started_at <= received <= now or now - received > 600:
         return "ignored"
 
-    if {"SENT", "TRASH", "DRAFT"} & set(message.get("labelIds", [])):
+    if {"SENT", "TRASH", "DRAFT"} & set(
+        message.get("labelIds", []),
+    ):
         return "ignored"
 
     headers = {
         h["name"].casefold(): h["value"]
         for h in message.get(
-            "payload", {}
+            "payload",
+            {},
         ).get("headers", [])
     }
     subject = headers.get("subject", "")
@@ -272,8 +295,8 @@ def classify_metadata(
         tenant_sender
         or (
             provider_sender and _tenant_matches(
-            f"{display} {subject}",
-            tenant,
+                f"{display} {subject}",
+                tenant,
             )
         )
     ):
@@ -333,8 +356,11 @@ def scan_mailbox(
         ).execute()
 
         classification = classify_metadata(
-            message, scope, mailbox,
-            started_at, now,
+            message,
+            scope,
+            mailbox,
+            started_at,
+            now,
         )
         matched += classification == "match"
         ambiguous += classification == "ambiguous"

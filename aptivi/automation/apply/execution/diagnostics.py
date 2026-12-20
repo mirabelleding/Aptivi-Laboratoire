@@ -16,14 +16,21 @@ def archive_review(
     worker_id: int,
     job: dict,
 ) -> None:
-    source = next(worker_dir.rglob("review.png"), None)
+    source = next(
+        worker_dir.rglob("review.png"),
+        None,
+    )
 
     if source is None or source.is_symlink() or not source.is_file():
         return
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     title = re.sub(r"[^\w-]+", "_", job["title"])[:60]
-    company = re.sub(r"[^\w-]+", "_", job.get("site") or "unknown")[:40]
+    company = re.sub(
+        r"[^\w-]+",
+        "_",
+        job.get("site") or "unknown",
+    )[:40]
     filename = f"{timestamp}_w{worker_id}_{company}_{title}.png"
 
     private_directory(config_paths.REVIEW_DIR)

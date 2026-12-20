@@ -139,9 +139,13 @@ def _run_stage_streaming(
         try:
             with pipeline_connection() as conn, conn.begin():
                 pending = (
-                    len(pending_score_jobs(conn, attempted))
+                    len(
+                        pending_score_jobs(conn, attempted),
+                    )
                     if stage == "score"
-                    else len(pending_detail_jobs(conn, attempted))
+                    else len(
+                        pending_detail_jobs(conn, attempted),
+                    )
                 )
 
         except Exception as exc:
@@ -150,7 +154,7 @@ def _run_stage_streaming(
                 stage,
                 {
                     "status": f"error: {exc}",
-                    "passes": passes
+                    "passes": passes,
                 },
             )
 
@@ -167,7 +171,10 @@ def _run_stage_streaming(
                     if result.get("status", "").startswith("error:"):
                         tracker.mark_done(
                             stage,
-                            {**result, "passes": passes},
+                            {
+                                **result,
+                                "passes": passes,
+                            },
                         )
 
                         return
@@ -175,7 +182,9 @@ def _run_stage_streaming(
             except Exception as e:
                 log.error(
                     "Stage '%s' error (pass %d): %s",
-                    stage, passes, e,
+                    stage,
+                    passes,
+                    e,
                 )
                 passes += 1
 
@@ -184,7 +193,7 @@ def _run_stage_streaming(
                         stage,
                         {
                             "status": f"error: {e}",
-                            "passes": passes
+                            "passes": passes,
                         },
                     )
 
@@ -198,10 +207,11 @@ def _run_stage_streaming(
                 break
 
     tracker.mark_done(
-        stage, {
+        stage,
+        {
             "status": "partial" if stage_errors else "ok",
             "passes": passes,
-        }
+        },
     )
 
 
@@ -302,7 +312,8 @@ def _run_streaming(
     for stage in STAGE_ORDER:
         if stage not in ordered:
             tracker.mark_done(
-                stage, {"status": "skipped"}
+                stage,
+                {"status": "skipped"},
             )
 
     # Launch each stage in its own thread
@@ -314,7 +325,9 @@ def _run_streaming(
         t = threading.Thread(
             target=_run_stage_streaming,
             args=(
-                name, tracker, stop_event,
+                name,
+                tracker,
+                stop_event,
                 (
                     (discovery_workers or workers)
                     if name == "discover"
@@ -467,7 +480,11 @@ def run_pipeline(
             console.print(f"    {name:<12s}  {meta['desc']}")
         console.print(f"\n  No changes made.")
 
-        return {"stages": [], "errors": {}, "elapsed": 0.0}
+        return {
+            "stages": [],
+            "errors": {},
+            "elapsed": 0.0,
+        }
 
     # Execute
     if stream:
@@ -505,6 +522,7 @@ def run_pipeline(
     summary.add_column("Stage", style="bold")
     summary.add_column("Status")
     summary.add_column("Count", justify="right")
+
     summary.add_column("Time", justify="right")
 
     for r in result["stages"]:
@@ -549,6 +567,7 @@ def run_pipeline(
     console.print(f"    Unique jobs:    {final['canonical_total']}")
     console.print(f"    Active jobs:    {final['active_vacancies']}")
     console.print(f"    Duplicate rows: {final['duplicate_records']}")
+
     console.print(f"    With desc:      {final['with_description']}")
     console.print(f"    Scored:         {final['scored']}")
     console.print(f"    Ready to apply: {final['ready_to_apply']}")

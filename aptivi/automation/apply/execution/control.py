@@ -22,10 +22,12 @@ class RunControl:
         default_factory=threading.Event,
         init=False,
     )
+
     quota_exhausted: threading.Event = field(
         default_factory=threading.Event,
         init=False,
     )
+
     _processes: dict[int, Popen] = field(
         default_factory=dict,
         init=False,
@@ -85,7 +87,8 @@ class RunControl:
             self.quota_exhausted.set()
             self.stop_event.set()
             peers = tuple(
-                process for wid, process in self._processes.items()
+                process
+                for wid, process in self._processes.items()
                 if wid != worker_id
             )
 

@@ -9,10 +9,13 @@ MARKER = re.compile(r"^REFLECTION:[ \t]*(.+)$", re.MULTILINE)
 ISSUE_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 ISSUE_CATEGORIES = (
     "applicant_knowledge",
-    "instructions", "technical",
+    "instructions",
+    "technical",
 )
+
 LESSON_CATEGORIES = (
-    "field_semantics", "form_validation",
+    "field_semantics",
+    "form_validation",
     "document_handling",
 )
 
@@ -68,13 +71,17 @@ def clean_text(value: object, limit: int = 500) -> str:
     if not isinstance(value, str):
         return ""
 
-    value = " ".join(value.split())
+    value = " ".join(
+        value.split(),
+    )
 
     return value if len(value) <= limit else ""
 
 
 def normalize(value: str) -> str:
-    return " ".join(value.split()).casefold()
+    return " ".join(
+        value.split(),
+    ).casefold()
 
 
 def _items(payload: dict, key: str) -> list[dict]:
@@ -107,7 +114,10 @@ def parse_reflection(output: str) -> dict:
             pass
 
     result = {
-        "conclusion": clean_text(payload.get("conclusion"), 1000),
+        "conclusion": clean_text(
+            payload.get("conclusion"),
+            1000,
+        ),
         "lessons": [],
         "issues": [],
         "accounts": [],
@@ -115,7 +125,9 @@ def parse_reflection(output: str) -> dict:
 
     for item in _items(payload, "lessons"):
         category = item.get("category")
-        observation = clean_text(item.get("observation"))
+        observation = clean_text(
+            item.get("observation"),
+        )
 
         if category in LESSON_CATEGORIES and observation:
             result["lessons"].append({
@@ -124,10 +136,19 @@ def parse_reflection(output: str) -> dict:
             })
 
     for item in _items(payload, "issues"):
-        identity = _issue_id(item.get("id"))
+        identity = _issue_id(
+            item.get("id"),
+        )
         category = item.get("category")
-        title = clean_text(item.get("title"), 120)
-        detail = clean_text(item.get("detail"), 600)
+        title = clean_text(
+            item.get("title"),
+            120,
+        )
+
+        detail = clean_text(
+            item.get("detail"),
+            600,
+        )
 
         if (
             identity
@@ -143,8 +164,13 @@ def parse_reflection(output: str) -> dict:
             })
 
     for item in _items(payload, "accounts"):
-        portal = canonical_portal(item.get("portal_id"))
-        employer = clean_text(item.get("employer"), 120)
+        portal = canonical_portal(
+            item.get("portal_id"),
+        )
+        employer = clean_text(
+            item.get("employer"),
+            120,
+        )
         event = item.get("event")
 
         if portal and isinstance(event, str) and event in EVENTS:

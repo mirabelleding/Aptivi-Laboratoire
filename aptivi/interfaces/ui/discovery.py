@@ -6,9 +6,15 @@ def render_summary(console, results):
     table = Table(title="Discovery Summary")
 
     for title in (
-        "Source", "New", "Existing",
-        "Errors", "Failed", "Partial",
-        "Attempts", "Time", "Status",
+        "Source",
+        "New",
+        "Existing",
+        "Errors",
+        "Failed",
+        "Partial",
+        "Attempts",
+        "Time",
+        "Status",
     ):
         table.add_column(
             title,
@@ -52,8 +58,12 @@ def render_summary(console, results):
         *(
             str(total[key])
             for key in (
-                "new", "existing", "errors",
-                "failed", "partial", "attempted",
+                "new",
+                "existing",
+                "errors",
+                "failed",
+                "partial",
+                "attempted",
             )
         ),
         f"{sum(r.elapsed for r in results):.1f}s",

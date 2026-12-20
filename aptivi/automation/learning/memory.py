@@ -32,6 +32,7 @@ _CHECKED = re.compile(
     r"^- \[[xX]\].*<!-- issue:([a-z0-9-]+) -->[ \t]*$",
     re.MULTILINE,
 )
+
 _SCHEMA = (
     """CREATE TABLE IF NOT EXISTS reflections (
         id INTEGER PRIMARY KEY, outcome TEXT NOT NULL, payload TEXT NOT NULL,
@@ -72,7 +73,9 @@ def _atomic_write(path: Path, text: str) -> None:
             temporary = Path(stream.name)
             stream.write(text)
             stream.flush()
-            os.fsync(stream.fileno())
+            os.fsync(
+                stream.fileno(),
+            )
 
         os.replace(temporary, path)
 
@@ -229,6 +232,7 @@ class Memory:
                 item["id"]: item
                 for item in self._issues(connection)
             }
+
             eligible = [
                 identity
                 for identity in resolved
@@ -271,7 +275,10 @@ class Memory:
             }
                         for account in accounts]
 
-        return {"lessons": lessons, "accounts": accounts}
+        return {
+            "lessons": lessons,
+            "accounts": accounts,
+        }
 
     def _render(
         self,
@@ -281,7 +288,8 @@ class Memory:
         issues = self._issues(connection)
         knowledge = self._knowledge(connection, profile)
         lines = [
-            "# Agent Memory", "",
+            "# Agent Memory",
+            "",
             "Advisory observations; verify against current authoritative information.",
             "",
             "## Registered Accounts",
@@ -294,8 +302,10 @@ class Memory:
             )
 
         for account in knowledge["accounts"]:
-            lines.append(f"- {_markdown(account['employer'] or 'Unknown employer')} — "
-                         f"{_markdown(account['portal_id'])} — {account['status']}")
+            lines.append(
+                f"- {_markdown(account['employer'] or 'Unknown employer')} — "
+                             f"{_markdown(account['portal_id'])} — {account['status']}",
+            )
 
         lines.extend(("", "## Lessons", ""))
 
@@ -304,9 +314,14 @@ class Memory:
                 f"- {_markdown(lesson['category'])}: {_markdown(lesson['observation'])}",
             )
 
-        _atomic_write(self.memory, "\n".join(lines) + "\n")
         _atomic_write(
-            self.success_book, experience_store.success_book(connection),
+            self.memory,
+            "\n".join(lines) + "\n",
+        )
+
+        _atomic_write(
+            self.success_book,
+            experience_store.success_book(connection),
         )
 
         if not issues:
@@ -315,12 +330,14 @@ class Memory:
             return
 
         lines = [
-            "# Open Issues", "",
+            "# Open Issues",
+            "",
             "Run `aptivi --agent-resolve` for applicant knowledge; "
                      "resolve other issues offline in the instructions or code. "
                      "Check an item to acknowledge resolution; unresolved issues can reopen. "
                      "Deleting this file alone does not resolve issues.",
         ]
+
         categories = {
             "applicant_knowledge": "Applicant knowledge",
             "instructions": "Instructions",
@@ -340,10 +357,15 @@ class Memory:
             lines.extend(("", f"## {label}", ""))
 
             for item in matching:
-                lines.append(f"- [ ] **{_markdown(item['title'])}** — {_markdown(item['detail'])} "
-                             f"(observations: {item['occurrences']}) <!-- issue:{item['id']} -->")
+                lines.append(
+                    f"- [ ] **{_markdown(item['title'])}** — {_markdown(item['detail'])} "
+                                 f"(observations: {item['occurrences']}) <!-- issue:{item['id']} -->",
+                )
 
-        _atomic_write(self.open_issues, "\n".join(lines) + "\n")
+        _atomic_write(
+            self.open_issues,
+            "\n".join(lines) + "\n",
+        )
 
     @staticmethod
     def _bounded(data: dict, *, account_budget: int = 10000) -> dict:
@@ -359,7 +381,9 @@ class Memory:
             remaining = budgets[key]
 
             for value in values:
-                size = len(json.dumps(value, ensure_ascii=False)) + 2
+                size = len(
+                    json.dumps(value, ensure_ascii=False),
+                ) + 2
 
                 if size > remaining:
                     continue
@@ -379,7 +403,8 @@ class Memory:
     ) -> str:
         """Refresh views and record the exact bounded lesson selection."""
         attempt = experience_store.read_attempt(
-            self.telemetry, attempt_id,
+            self.telemetry,
+            attempt_id,
         )
 
         with self._transaction() as connection:
@@ -395,7 +420,10 @@ class Memory:
                 )
                 seed = f"{attempt['run_id']}:{attempt['attempt_id']}"
                 data["lessons"] = experience_store.select_lessons(
-                    connection, attempt, policy, seed,
+                    connection,
+                    attempt,
+                    policy,
+                    seed,
                     efficiency_enabled=config_settings.EXPERIENCE_EFFICIENCY,
                 )[:20]
 
@@ -408,8 +436,11 @@ class Memory:
 
                 if attempt is not None:
                     data["lessons"] = experience_store.record_selection(
-                        connection, attempt, data["lessons"],
-                        policy, seed,
+                        connection,
+                        attempt,
+                        data["lessons"],
+                        policy,
+                        seed,
                         efficiency_enabled=config_settings.EXPERIENCE_EFFICIENCY,
                     )
 
@@ -424,7 +455,8 @@ class Memory:
 
     def begin_experience(self, attempt_id: int) -> None:
         attempt = experience_store.read_attempt(
-            self.telemetry, attempt_id,
+            self.telemetry,
+            attempt_id,
         )
 
         if attempt is None:
@@ -434,10 +466,13 @@ class Memory:
             experience_store.ensure_experience(connection, attempt)
 
     def mark_dispatched(
-        self, attempt_id: int, lessons: list[dict],
+        self,
+        attempt_id: int,
+        lessons: list[dict],
     ) -> None:
         attempt = experience_store.read_attempt(
-            self.telemetry, attempt_id,
+            self.telemetry,
+            attempt_id,
         )
 
         if attempt is None:
@@ -446,7 +481,10 @@ class Memory:
         with self._transaction() as connection:
             key = experience_store.attempt_key(attempt)
 
-            if lessons != experience_store.recorded_lessons(connection, key):
+            if lessons != experience_store.recorded_lessons(
+                connection,
+                key,
+            ):
                 logger.warning(
                     "Agent memory dispatch does not match recorded selection",
                 )
@@ -456,10 +494,13 @@ class Memory:
             experience_store.mark_dispatched(connection, key)
 
     def finalize_experience(
-        self, attempt_id: int, profile: dict | None = None,
+        self,
+        attempt_id: int,
+        profile: dict | None = None,
     ) -> None:
         attempt = experience_store.read_attempt(
-            self.telemetry, attempt_id,
+            self.telemetry,
+            attempt_id,
         )
 
         if attempt is None:
@@ -491,12 +532,16 @@ class Memory:
         acquire_untracked: bool = True,
     ) -> None:
         attempt = experience_store.read_attempt(
-            self.telemetry, attempt_id,
+            self.telemetry,
+            attempt_id,
         )
         reflection = parse_reflection(output)
 
         if not reflection["conclusion"]:
-            reflection["conclusion"] = f"Application ended with {outcome}; no agent conclusion was available."
+            reflection["conclusion"] = (
+                f"Application ended with {outcome}; "
+                "no agent conclusion was available."
+            )
 
         if (
             outcome == "needs_review:missing_screening_answer"
@@ -513,15 +558,22 @@ class Memory:
             })
 
         success = ((outcome == "applied" and not dry_run and
-                    bool(re.search(
-                        r"^EVIDENCE:[ \t]*\S", output,
-                        re.MULTILINE,
-                    ))) or
+                    bool(
+                        re.search(
+                            r"^EVIDENCE:[ \t]*\S",
+                            output,
+                            re.MULTILINE,
+                        ),
+                    )) or
                    (outcome == "dry_run" and dry_run))
 
         with self._transaction() as connection:
             if attempt is not None:
-                experience_store.ensure_experience(connection, attempt)
+                experience_store.ensure_experience(
+                    connection,
+                    attempt,
+                )
+
                 existing = connection.execute(
                     """SELECT reflection_id, finished_at FROM experiences
                        WHERE run_id = ? AND attempt_id = ?""",
@@ -545,14 +597,18 @@ class Memory:
 
             if attempt is not None:
                 experience_store.link_reflection(
-                    connection, attempt, cursor.lastrowid,
-                    output, outcome,
+                    connection,
+                    attempt,
+                    cursor.lastrowid,
+                    output,
+                    outcome,
                     submission_possible=submission_possible,
                 )
 
             # Registration and authentication are independent of application outcome.
             record_accounts(
-                connection, profile,
+                connection,
+                profile,
                 reflection["accounts"],
             )
 
@@ -585,7 +641,9 @@ class Memory:
                        ON CONFLICT(id) DO UPDATE SET resolved=0, occurrences=issues.occurrences+1,
                        last_seen=CURRENT_TIMESTAMP""",
                     (
-                        item["id"], item["category"], item["title"],
+                        item["id"],
+                        item["category"],
+                        item["title"],
                         item["detail"],
                     ),
                 )
@@ -623,7 +681,8 @@ def begin_agent_experience(attempt_id: int | None) -> None:
 
 
 def mark_agent_context_dispatched(
-    attempt_id: int | None, prompt: str,
+    attempt_id: int | None,
+    prompt: str,
 ) -> None:
     if attempt_id is None:
         return
@@ -670,7 +729,8 @@ def record_agent_reflection(
 ) -> None:
     try:
         Memory().record(
-            output, outcome,
+            output,
+            outcome,
             profile if profile is not None else config_loaders.load_profile(),
             dry_run=dry_run,
             attempt_id=attempt_id,

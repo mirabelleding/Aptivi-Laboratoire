@@ -30,8 +30,12 @@ class CodexLLMClient:
         blocks: list[str] = []
 
         for message in messages:
-            role = str(message.get("role", "user")).upper()
-            content = str(message.get("content", "")).strip()
+            role = str(
+                message.get("role", "user"),
+            ).upper()
+            content = str(
+                message.get("content", ""),
+            ).strip()
 
             if not content:
                 continue
@@ -147,7 +151,12 @@ class CodexLLMClient:
         """Convenience: single user prompt -> assistant response."""
 
         return self.chat(
-            [{"role": "user", "content": prompt}],
+            [
+                {
+                    "role": "user",
+                    "content": prompt,
+                },
+            ],
             **kwargs,
         )
 

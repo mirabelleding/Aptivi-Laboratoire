@@ -12,12 +12,14 @@ def test_greenhouse_job_and_apply_aliases():
     key = canonical_job_identity(
         "https://boards.greenhouse.io/acme/jobs/123?utm_source=a",
     )
+
     assert (
         key
         == canonical_job_identity(
             "https://job-boards.greenhouse.io/acme/jobs/123",
         )
     )
+
     assert (
         key
         == canonical_job_identity(
@@ -25,12 +27,14 @@ def test_greenhouse_job_and_apply_aliases():
             "https://boards.greenhouse.io/acme/jobs/123",
         )
     )
+
     assert (
         key
         != canonical_job_identity(
             "https://boards.greenhouse.io/other/jobs/123",
         )
     )
+
     assert (
         canonical_job_identity("https://example.com/careers")
         is None
@@ -65,9 +69,12 @@ def test_guard_blocks_cross_source(seed_job, application):
             job_state.c.url,
             job_state.c.application_url,
         )
+
         eligible = conn.scalars(
-            select(job_state.c.url).where(candidate),
+            select(job_state.c.url)
+            .where(candidate),
         ).all()
+
         assert eligible == [url]
 
         conn.execute(
@@ -80,6 +87,8 @@ def test_guard_blocks_cross_source(seed_job, application):
         )
         register_identity_claim_predicate(conn)
         eligible = conn.scalars(
-            select(job_state.c.url).where(candidate),
+            select(job_state.c.url)
+            .where(candidate),
         ).all()
+
         assert set(eligible) == {url, alias}

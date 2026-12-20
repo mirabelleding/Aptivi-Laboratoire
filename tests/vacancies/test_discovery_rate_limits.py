@@ -21,6 +21,7 @@ def test_retry_after_both_formats():
         datetime.now(timezone.utc) + timedelta(seconds=90),
         usegmt=True,
     )
+
     assert 88 <= limits.retry_after_seconds(future) <= 90
 
 
@@ -71,6 +72,7 @@ def test_retry_after_not_shortened(monkeypatch):
             )
 
         return "ok"
+
     assert budget.call(request) == "ok"
     assert calls == [0, 40]
     assert sleeps == [40]
@@ -81,11 +83,13 @@ def test_browser_and_direct_provider_share_cooldown():
 
     try:
         limits.budget_for("workday").defer()
+
         assert limits.browser_budget(
             "https://acme.wd1.myworkdayjobs.com/job/1",
         ).deferred
         assert not limits.browser_budget("https://unrelated.example/jobs").deferred
         limits.budget_for("jobspy:indeed").defer()
+
         assert limits.browser_budget("https://ca.indeed.com/viewjob").deferred
 
     finally:
@@ -117,6 +121,7 @@ def test_workday_detail_cache(workday_conn):
         "tenant": "x",
         "site_id": "y",
     }
+
     job = {
         "external_path": "/job/1",
         "title": "Engineer",
@@ -126,14 +131,24 @@ def test_workday_detail_cache(workday_conn):
     detail = {"jobPostingInfo": {"jobDescription": "example"}}
     assert workday_cache.load(conn, employer, job, 24) is None
     workday_cache.save(conn, employer, job, detail)
+
     assert workday_cache.load(
-        conn, employer,
-        {**job, "posted": "Yesterday"},
+        conn,
+        employer,
+        {
+            **job,
+            "posted": "Yesterday",
+        },
         24,
     ) == detail
+
     assert workday_cache.load(
-        conn, employer,
-        {**job, "title": "New title"},
+        conn,
+        employer,
+        {
+            **job,
+            "title": "New title",
+        },
         24,
     ) is None
     assert workday_cache.load(conn, employer, job, 0) is None
@@ -143,27 +158,32 @@ def test_workday_detail_cache(workday_conn):
     "kind,mime,url,body",
     [
         (
-            "image", "image/png",
+            "image",
+            "image/png",
             "https://example.org/api/logos/company",
             "binary",
         ),
         (
-            "fetch", "image/svg+xml",
+            "fetch",
+            "image/svg+xml",
             "https://example.org/api/company",
             "<svg/>",
         ),
         (
-            "xhr", "text/html",
+            "xhr",
+            "text/html",
             "https://example.org/api/jobs",
             "<html/>",
         ),
         (
-            "xhr", "application/json",
+            "xhr",
+            "application/json",
             "https://example.org/api/logos/company",
             '{"logo":"x"}',
         ),
         (
-            "xhr", "application/json",
+            "xhr",
+            "application/json",
             "https://example.org/api/jobs",
             "not json",
         ),
@@ -176,16 +196,33 @@ def test_assets_not_sent_to_judge(kind, mime, url, body):
 def test_valid_json_and_distinct_pagination():
     url = "https://example.org/api/jobs"
     data = _structured_response(
-        url, 200, "xhr",
+        url,
+        200,
+        "xhr",
         "application/json",
         '[{"title":"Engineer"}]',
     )
-    first = {"url": url, "status": 200, "_raw_data": data}
-    second = {**first, "_raw_data": [{"title": "Other"}]}
+
+    first = {
+        "url": url,
+        "status": 200,
+        "_raw_data": data,
+    }
+
+    second = {
+        **first,
+        "_raw_data": [{"title": "Other"}],
+    }
+
     assert list(_unique_structured([first, first, second])) == [
-        first, second,
+        first,
+        second,
     ]
+
     assert _structured_response(
-        url, 429, "xhr",
-        "application/json", "{}",
+        url,
+        429,
+        "xhr",
+        "application/json",
+        "{}",
     ) is None

@@ -45,8 +45,13 @@ def _edit_text(initial: str) -> str | None:
             raise ValueError('Empty editor command')
         with tempfile.TemporaryDirectory(prefix='aptivi-edit-') as directory:
             path = Path(directory) / 'answer.md'
-            path.write_bytes(initial.encode('utf-8'))
-            subprocess.run([*command, str(path)], check=True)
+            path.write_bytes(
+                initial.encode('utf-8'),
+            )
+            subprocess.run(
+                [*command, str(path)],
+                check=True,
+            )
             edited = path.read_bytes().decode('utf-8')
 
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -64,7 +69,10 @@ def select_issues(raw: str, available: set[int]) -> tuple[int, ...]:
     """The user selects groups; no model may add or omit issue identities."""
 
     try:
-        numbers = tuple(int(part.strip()) for part in raw.split(','))
+        numbers = tuple(
+            int(part.strip())
+            for part in raw.split(',')
+        )
 
     except ValueError:
         raise ValueError('Enter comma-separated issue numbers') from None
@@ -105,7 +113,9 @@ def _build_changes(
     for item in decisions:
         if item.kind == 'narrative':
             bank = append_answer(
-                bank, item.title, item.question,
+                bank,
+                item.title,
+                item.question,
                 item.answer,
             )
 
@@ -116,15 +126,19 @@ def _build_changes(
 
 
 def _diff(old: str, new: str, name: str) -> None:
-    delta = ''.join(difflib.unified_diff(
-        old.splitlines(keepends=True),
-        new.splitlines(keepends=True),
-        fromfile=f'{name} (current)',
-        tofile=f'{name} (proposed)',
-    ))
+    delta = ''.join(
+        difflib.unified_diff(
+            old.splitlines(keepends=True),
+            new.splitlines(keepends=True),
+            fromfile=f'{name} (current)',
+            tofile=f'{name} (proposed)',
+        ),
+    )
 
     if delta:
-        typer.echo(_visible(delta))
+        typer.echo(
+            _visible(delta),
+        )
 
 
 def resolve_interactively(memory: Memory | None = None) -> None:
@@ -149,8 +163,17 @@ def resolve_interactively(memory: Memory | None = None) -> None:
     try:
         while True:
             available = (
-                set(range(1, len(issues) + 1))
-                - {i for d in decisions for i in d.indices}
+                set(
+                    range(
+                        1,
+                        len(issues) + 1,
+                    ),
+                )
+                - {
+                    i
+                    for d in decisions
+                    for i in d.indices
+                }
             )
 
             if not available:
@@ -181,7 +204,10 @@ def resolve_interactively(memory: Memory | None = None) -> None:
 
             if selection == '/skip':
                 decisions.append(
-                    Resolution((min(available),), 'skip'),
+                    Resolution(
+                        (min(available),),
+                        'skip',
+                    ),
                 )
                 continue
 
@@ -189,13 +215,17 @@ def resolve_interactively(memory: Memory | None = None) -> None:
                 indices = select_issues(selection, available)
 
             except ValueError as exc:
-                typer.echo(str(exc), err=True)
+                typer.echo(
+                    str(exc),
+                    err=True,
+                )
                 continue
             # The user, not a language model, authors the reusable question.
             title = typer.prompt(
                 'Topic',
                 default=issues[indices[0] - 1]['title'],
             ).strip()
+
             question = typer.prompt(
                 'Reference question',
                 default=(
@@ -231,7 +261,9 @@ def resolve_interactively(memory: Memory | None = None) -> None:
                 answer = _edit_text('') or ''
 
             if not answer.strip() or answer == '/skip':
-                decisions.append(Resolution(indices, 'skip'))
+                decisions.append(
+                    Resolution(indices, 'skip'),
+                )
                 continue
 
             while True:
@@ -242,8 +274,12 @@ def resolve_interactively(memory: Memory | None = None) -> None:
                 ).strip()
 
                 if kind in (
-                    '1', '2', '/skip',
-                    '/back', '/done', '/quit',
+                    '1',
+                    '2',
+                    '/skip',
+                    '/back',
+                    '/done',
+                    '/quit',
                 ):
                     break
                 typer.echo('Choose 1 or 2.')
@@ -258,19 +294,29 @@ def resolve_interactively(memory: Memory | None = None) -> None:
                 continue
 
             if kind == '/skip':
-                decisions.append(Resolution(indices, 'skip'))
+                decisions.append(
+                    Resolution(indices, 'skip'),
+                )
                 continue
             item = Resolution(
                 indices,
                 'narrative' if kind == '1' else 'fact',
-                title, question, answer,
+                title,
+                question,
+                answer,
             )
 
             try:
                 _build_changes(knowledge, bank, [*decisions, item])
 
             except ValueError as exc:
-                typer.echo(_visible(str(exc)), err=True)
+                typer.echo(
+                    _visible(
+                        str(exc),
+                    ),
+                    err=True,
+                )
+
                 typer.echo(
                     'Group remains open. Edit the source bank explicitly if replacing an '
                     'existing answer.',
@@ -284,7 +330,9 @@ def resolve_interactively(memory: Memory | None = None) -> None:
 
             return
         updated_knowledge, updated_bank = _build_changes(
-            knowledge, bank, accepted,
+            knowledge,
+            bank,
+            accepted,
         )
         # Explicit opt-in to edit existing facts, especially superseded consent or dates.
         # No LLM consolidation or conflict resolution is performed.
@@ -309,13 +357,16 @@ def resolve_interactively(memory: Memory | None = None) -> None:
             for item in accepted
             for i in item.indices
         ]
+
         typer.echo(
             'Proposed issue closures (verify every selected issue is answered):',
         )
 
         for item in accepted:
             for i in item.indices:
-                typer.echo(_visible(f'- {issues[i - 1]["title"]}'))
+                typer.echo(
+                    _visible(f'- {issues[i - 1]["title"]}'),
+                )
 
         if not typer.confirm(
             'Save these changes and close the selected issues?',
@@ -325,11 +376,15 @@ def resolve_interactively(memory: Memory | None = None) -> None:
 
             return
         count = memory.commit_resolution(
-            profile, knowledge, updated_knowledge,
-            issues, resolved,
+            profile,
+            knowledge,
+            updated_knowledge,
+            issues,
+            resolved,
             answer_snapshot=bank,
             updated_answers=updated_bank,
         )
+
         typer.echo(
             f'Changes saved; {count} issue(s) resolved. Screening index refreshes on next search.',
         )

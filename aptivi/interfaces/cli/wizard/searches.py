@@ -18,10 +18,12 @@ console = Console()
 
 
 def _setup_searches(profile: dict) -> None:
-    console.print(Panel(
-        "[bold]Step 3: Job Search Config[/bold]\n"
-        "Define what you're looking for."
-    ))
+    console.print(
+        Panel(
+            "[bold]Step 3: Job Search Config[/bold]\n"
+            "Define what you're looking for."
+        ),
+    )
 
     search_config = yaml.safe_load(
         (CONFIG_DIR / "searches.default.yaml")
@@ -49,11 +51,13 @@ def _setup_searches(profile: dict) -> None:
             or "Software Engineer"
         ),
     )
+
     sites = _ask_csv(
         "JobSpy discovery sites (comma-separated, or none)",
         default="indeed, linkedin",
         choices=JOBSPY_SOURCES,
     )
+
     ats_sources = _ask_csv(
         "Public ATS sources (comma-separated, or none)",
         default=", ".join(ATS_SOURCES),
@@ -67,11 +71,17 @@ def _setup_searches(profile: dict) -> None:
 
     search_config.update({
         "queries": [
-            {"query": role, "tier": min(i + 1, 3)}
+            {
+                "query": role,
+                "tier": min(i + 1, 3),
+            }
             for i, role in enumerate(roles)
         ],
         "locations": [
-            {"location": location, "remote": False}
+            {
+                "location": location,
+                "remote": False,
+            }
         ],
         "location_accept": [
             location.split(",")[0].strip() or location,
@@ -124,9 +134,11 @@ def _setup_searches(profile: dict) -> None:
     )
 
     validate_config(
-        search_config, SearchConfig,
+        search_config,
+        SearchConfig,
         str(SEARCH_CONFIG_PATH),
     )
+
     SEARCH_CONFIG_PATH.write_text(
         yaml.safe_dump(
             search_config,

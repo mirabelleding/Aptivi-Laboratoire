@@ -69,18 +69,23 @@ def test_user_groups_and_skips(monkeypatch):
     memory = FakeMemory()
     monkeypatch.setattr(config_loaders, 'load_profile', lambda: {})
     responses = iter([
-        '1,2', 'Go',
+        '1,2',
+        'Go',
         'Describe Go experience?',
         'No direct experience.',
-        '1', '/skip',
+        '1',
+        '/skip',
     ])
+
     monkeypatch.setattr(
-        typer, 'prompt',
+        typer,
+        'prompt',
         lambda *a, **k: next(responses),
     )
     monkeypatch.setattr(typer, 'confirm', lambda *a, **k: True)
     resolve_interactively(memory)
     knowledge, bank, resolved = memory.committed
+
     assert knowledge == '# Applicant Knowledge\n'
     assert parse_answers(bank)[0].answer == 'No direct experience.'
     assert resolved == ['go-experience', 'go-production']
@@ -90,18 +95,27 @@ def test_back_undoes_group(monkeypatch):
     memory = FakeMemory()
     monkeypatch.setattr(config_loaders, 'load_profile', lambda: {})
     responses = iter([
-        '1,2', 'Go', 'Describe Go?',
-        'Old answer', '1', '/back',
-        '2', 'Production Go',
+        '1,2',
+        'Go',
+        'Describe Go?',
+        'Old answer',
+        '1',
+        '/back',
+        '2',
+        'Production Go',
         'Go production?',
         'No direct production experience.',
-        '1', '/done',
+        '1',
+        '/done',
     ])
+
     monkeypatch.setattr(
-        typer, 'prompt',
+        typer,
+        'prompt',
         lambda *a, **k: next(responses),
     )
     monkeypatch.setattr(typer, 'confirm', lambda *a, **k: True)
     resolve_interactively(memory)
+
     assert memory.committed[2] == ['go-production']
     assert 'Old answer' not in memory.committed[1]

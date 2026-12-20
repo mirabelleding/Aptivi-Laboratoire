@@ -33,7 +33,10 @@ log = logging.getLogger(__name__)
 
 
 def plain_text(value: str | None) -> str:
-    return BeautifulSoup(unescape(value or ""), "html.parser").get_text(
+    return BeautifulSoup(
+        unescape(value or ""),
+        "html.parser",
+    ).get_text(
         " ",
         strip=True,
     )
@@ -104,8 +107,15 @@ def load_employers(provider: str) -> dict:
             except yaml.YAMLError:
                 raise ConfigError(f"{path}: invalid YAML") from None
 
-            validate_config(data, EmployerRegistry, str(path))
-            employers.update(data.get("employers", {}))
+            validate_config(
+                data,
+                EmployerRegistry,
+                str(path),
+            )
+
+            employers.update(
+                data.get("employers", {}),
+            )
 
     return {
         slug: meta
@@ -131,10 +141,20 @@ def fetch_json(url: str, params: dict | None = None):
 
 
 def title_matches(title: str, queries: list[str]) -> bool:
-    words = set(re.findall(r"[\w+#]+", title.casefold()))
+    words = set(
+        re.findall(
+            r"[\w+#]+",
+            title.casefold(),
+        ),
+    )
 
     return any(
-        set(re.findall(r"[\w+#]+", q.casefold())) <= words
+        set(
+            re.findall(
+                r"[\w+#]+",
+                q.casefold(),
+            ),
+        ) <= words
         for q in queries
         if q.strip()
     )
@@ -181,22 +201,29 @@ def store_results(
         if job_id is None:
             existing += 1
             continue
-        conn.execute(enrichment.insert().values(
-            job_id=job_id,
-            full_description=description,
-            application_url=job["application_url"],
-            detail_scraped_at=now if description else None,
-        ))
+        conn.execute(
+            enrichment.insert()
+            .values(
+                job_id=job_id,
+                full_description=description,
+                application_url=job["application_url"],
+                detail_scraped_at=now if description else None,
+            ),
+        )
         new += 1
 
     return new, existing
 
 
 def _board_key(provider, slug, meta):
-    return f"eu:{slug}" if (
-        provider == "lever"
-        and meta.get("region") == "eu"
-    ) else slug
+    return (
+        f"eu:{slug}"
+        if (
+            provider == "lever"
+            and meta.get("region") == "eu"
+        )
+        else slug
+    )
 
 
 def _fetch_snapshot(provider, fetch_board, slug, meta):
@@ -204,7 +231,10 @@ def _fetch_snapshot(provider, fetch_board, slug, meta):
     company = meta.get("name") or slug
 
     try:
-        rows = fetch_board(quote(slug, safe=""), meta)
+        rows = fetch_board(
+            quote(slug, safe=""),
+            meta,
+        )
 
         if (
             not isinstance(rows, list)
@@ -212,7 +242,9 @@ def _fetch_snapshot(provider, fetch_board, slug, meta):
                 (
                     not isinstance(j, dict)
                     or not j.get("title")
-                    or not valid_url(j.get("url"))
+                    or not valid_url(
+                        j.get("url"),
+                    )
                 )
                 for j in rows
             )
@@ -241,14 +273,22 @@ def check_boards(provider, fetch_board, employers=None, workers=4):
         if employers is None
         else employers
     )
-    with ThreadPoolExecutor(max_workers=max(
-        1,
-        min(workers, len(employers)),
-    )) as pool:
+    with ThreadPoolExecutor(
+        max_workers=max(
+            1,
+            min(
+                workers,
+                len(employers),
+            ),
+        ),
+    ) as pool:
         futures = [
             pool.submit(
-                _fetch_snapshot, provider, fetch_board,
-                slug, meta,
+                _fetch_snapshot,
+                provider,
+                fetch_board,
+                slug,
+                meta,
             )
             for slug, meta in employers.items()
         ]
@@ -291,16 +331,24 @@ def run_ats_crawl(
         else employers
     )
     exclusions = EmployerExclusions(search)
-    employers = {slug: meta for slug, meta in employers.items()
-                 if not exclusions.matches(meta.get("name") or slug)}
+    employers = {
+        slug: meta
+        for slug, meta in employers.items()
+        if not exclusions.matches(
+            meta.get("name") or slug,
+        )
+    }
 
     max_tier = search.get("ats_max_tier", 99)
     tiers = search.get("tiers")
-    queries = [q["query"] for q in search.get("queries", [])
-               if (
-                   q.get("tier", 99) <= max_tier
-                   and (not tiers or q.get("tier") in tiers)
-               )]
+    queries = [
+        q["query"]
+        for q in search.get("queries", [])
+        if (
+            q.get("tier", 99) <= max_tier
+            and (not tiers or q.get("tier") in tiers)
+        )
+    ]
     excludes = search.get("exclude_titles", [])
 
     if not employers or not queries:
@@ -322,13 +370,22 @@ def run_ats_crawl(
     with (
         pipeline_connection() as conn,
         ThreadPoolExecutor(
-            max_workers=max(1, min(workers, len(employers))),
+            max_workers=max(
+                1,
+                min(
+                    workers,
+                    len(employers),
+                ),
+            ),
         ) as pool,
     ):
         futures = [
             pool.submit(
-                _fetch_snapshot, provider, fetch_board,
-                slug, meta,
+                _fetch_snapshot,
+                provider,
+                fetch_board,
+                slug,
+                meta,
             )
             for slug, meta in employers.items()
         ]
@@ -339,13 +396,15 @@ def run_ats_crawl(
             if not error:
                 try:
                     matches = [j for j in rows if j.get(
-                        "is_listed", True,
+                        "is_listed",
+                        True,
                     ) and title_matches(
                         j["title"],
                         queries,
                     )
                                and not config_loaders.title_excluded(
-                                   j["title"], excludes,
+                                   j["title"],
+                                   excludes,
                                )
                                and location_matches(
                                    j["location"],
@@ -358,19 +417,26 @@ def run_ats_crawl(
                     with conn.begin():
                         conn.exec_driver_sql("BEGIN IMMEDIATE")
                         new, existing = reconcile_snapshot(
-                            conn, rows, matches,
-                            company, provider, board,
+                            conn,
+                            rows,
+                            matches,
+                            company,
+                            provider,
+                            board,
                             missing_threshold=search.get(
-                                "ats_missing_threshold", 2,
+                                "ats_missing_threshold",
+                                2,
                             ),
                         )
                     totals["new"] += new
                     totals["existing"] += existing
                     log.info(
                         "%s/%s: %d postings, %d new, %d existing",
-                        provider, board,
+                        provider,
+                        board,
                         len(rows),
-                        new, existing,
+                        new,
+                        existing,
                     )
 
                 except Exception as exc:
@@ -382,7 +448,10 @@ def run_ats_crawl(
                 totals["failed"] += 1
                 with conn.begin():
                     record_health(
-                        conn, provider, board, company,
+                        conn,
+                        provider,
+                        board,
+                        company,
                         error=error,
                     )
 

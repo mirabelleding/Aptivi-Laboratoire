@@ -19,16 +19,24 @@ def get_chrome_path() -> str:
 
     if system == "Windows":
         candidates = [
-            Path(os.environ.get(
-                "PROGRAMFILES", r"C:\Program Files",
-            )) / "Google/Chrome/Application/chrome.exe",
-            Path(os.environ.get(
-                "PROGRAMFILES(X86)",
-                r"C:\Program Files (x86)",
-            )) / "Google/Chrome/Application/chrome.exe",
-            Path(os.environ.get(
-                "LOCALAPPDATA", "",
-            )) / "Google/Chrome/Application/chrome.exe",
+            Path(
+                os.environ.get(
+                    "PROGRAMFILES",
+                    r"C:\Program Files",
+                ),
+            ) / "Google/Chrome/Application/chrome.exe",
+            Path(
+                os.environ.get(
+                    "PROGRAMFILES(X86)",
+                    r"C:\Program Files (x86)",
+                ),
+            ) / "Google/Chrome/Application/chrome.exe",
+            Path(
+                os.environ.get(
+                    "LOCALAPPDATA",
+                    "",
+                ),
+            ) / "Google/Chrome/Application/chrome.exe",
         ]
 
     elif system == "Darwin": # macOS
@@ -51,7 +59,9 @@ def get_chrome_path() -> str:
             found = shutil.which(name)
 
             if found:
-                candidates.append(Path(found))
+                candidates.append(
+                    Path(found),
+                )
 
     for c in candidates:
         if c and c.exists():
@@ -59,8 +69,11 @@ def get_chrome_path() -> str:
 
     # Fall back to PATH search
     for name in (
-        "google-chrome", "google-chrome-stable", "chromium-browser",
-        "chromium", "chrome",
+        "google-chrome",
+        "google-chrome-stable",
+        "chromium-browser",
+        "chromium",
+        "chrome",
     ):
         found = shutil.which(name)
 
@@ -79,7 +92,9 @@ def get_chrome_user_data() -> Path:
 
     if system == "Windows":
         return (
-            Path(os.environ.get("LOCALAPPDATA", ""))
+            Path(
+                os.environ.get("LOCALAPPDATA", ""),
+            )
             / "Google"
             / "Chrome"
             / "User Data"

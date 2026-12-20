@@ -24,11 +24,13 @@ def fetch_board(slug: str, meta: dict) -> list[dict]:
         ]
 
         for location in posting.get("secondaryLocations") or []:
-            locations.append((
-                location.get("location")
-                if isinstance(location, dict)
-                else location
-            ))
+            locations.append(
+                (
+                    location.get("location")
+                    if isinstance(location, dict)
+                    else location
+                ),
+            )
 
         if posting.get("isRemote"):
             locations.append("Remote")
@@ -37,14 +39,20 @@ def fetch_board(slug: str, meta: dict) -> list[dict]:
         )
         description = (
             posting.get("descriptionPlain")
-            or plain_text(posting.get("descriptionHtml"))
+            or plain_text(
+                posting.get("descriptionHtml"),
+            )
         )
+
         job = normalized_job(
             posting.get("title"),
-            location, description,
+            location,
+            description,
             posting.get("jobUrl"),
             posting.get("applyUrl"),
-            posted_at=timestamp(posting.get("publishedAt")),
+            posted_at=timestamp(
+                posting.get("publishedAt"),
+            ),
             is_listed=posting.get("isListed", True),
         )
 

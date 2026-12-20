@@ -18,6 +18,7 @@ _SUFFIXES = {
     "gmbh",
     "ulc",
 }
+
 _UNKNOWN = {
     "",
     "nan",
@@ -38,7 +39,9 @@ def employer_name(value: object) -> str | None:
 
     if not isinstance(value, str):
         return None
-    value = " ".join(value.split())
+    value = " ".join(
+        value.split(),
+    )
 
     return value if value.casefold() not in _UNKNOWN else None
 
@@ -94,7 +97,9 @@ def structured_employer(entries: list) -> str | None:
             if (
                 types == "JobPosting"
                 or (isinstance(types, list) and "JobPosting" in types)
-            ) and (name := employer_name(value.get("hiringOrganization"))):
+            ) and (name := employer_name(
+                value.get("hiringOrganization"),
+            )):
                 names[normalize_employer(name)] = name
 
             if "@graph" in value:
@@ -102,9 +107,15 @@ def structured_employer(entries: list) -> str | None:
 
     visit(entries)
 
-    return next(
-        iter(names.values())
-    ) if len(names) == 1 else None
+    return (
+        next(
+            iter(
+                names.values()
+            )
+        )
+        if len(names) == 1
+        else None
+    )
 
 
 def remember_employer(
@@ -129,6 +140,7 @@ def remember_employer(
                 name,
             )
         )
+
         conn.execute(
             jobs.update()
             .where(jobs.c.url == url)
@@ -169,9 +181,12 @@ def prepare_work_queue(
         # Normalize each distinct observed name once. The resulting query has
         # no connection-local SQL function or temporary view dependencies.
         excluded = [
-            name for name in conn.scalars(
+            name
+            for name in conn.scalars(
                 select(jobs.c.employer)
-                .where(jobs.c.employer.is_not(None))
+                .where(
+                    jobs.c.employer.is_not(None),
+                )
                 .distinct(),
             )
             if exclusions.matches(name)

@@ -38,7 +38,10 @@ def normalize_usage(backend: str, usage: dict) -> TokenUsage:
         input_tokens += cached + count("cache_creation_input_tokens")
 
     else:
-        cached = min(count("cached_input_tokens"), input_tokens)
+        cached = min(
+            count("cached_input_tokens"),
+            input_tokens,
+        )
 
     return TokenUsage(input_tokens, cached, output_tokens)
 
@@ -59,12 +62,17 @@ def _error_text(value: object) -> str:
 
     if isinstance(value, dict):
         return "\n".join(
-            _error_text(value.get(key))
+            _error_text(
+                value.get(key),
+            )
             for key in ("message", "code", "type", "error")
         )
 
     if isinstance(value, list):
-        return "\n".join(_error_text(item) for item in value)
+        return "\n".join(
+            _error_text(item)
+            for item in value
+        )
 
     return ""
 
@@ -82,7 +90,9 @@ def is_usage_exhausted(backend: str, event: dict) -> bool:
         and event.get("is_error")
     ):
         detail = "\n".join(
-            _error_text(event.get(key))
+            _error_text(
+                event.get(key),
+            )
             for key in ("error", "errors", "result")
         )
 
@@ -99,7 +109,8 @@ def is_usage_exhausted_line(line: str) -> bool:
     if not re.match(
         "^(?:error\\b|fatal\\b|you(?:['’]ve| have| exceeded)\\b|usage[_ "
         '-]limit\\b|insufficient_quota\\b)',
-        line, re.I,
+        line,
+        re.I,
     ):
         return False
 
@@ -107,9 +118,14 @@ def is_usage_exhausted_line(line: str) -> bool:
 
 
 _READ_ONLY_BROWSER_TOOLS = frozenset({
-    "browser_snapshot", "browser_take_screenshot", "browser_wait_for",
-    "browser_navigate", "browser_tabs", "browser_console_messages",
-    "browser_network_requests", "browser_pdf_save",
+    "browser_snapshot",
+    "browser_take_screenshot",
+    "browser_wait_for",
+    "browser_navigate",
+    "browser_tabs",
+    "browser_console_messages",
+    "browser_network_requests",
+    "browser_pdf_save",
 })
 
 

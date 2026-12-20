@@ -2,8 +2,12 @@ from statistics import median
 
 # Only explicit, ordinary pre-submission technical failures are evaluable.
 TECHNICAL_FAILURES = frozenset({
-    "network_error", "connection_timeout", "navigation_timeout",
-    "service_unavailable", "page_error", "field_interaction_error",
+    "network_error",
+    "connection_timeout",
+    "navigation_timeout",
+    "service_unavailable",
+    "page_error",
+    "field_interaction_error",
     "stuck",
 })
 METRICS = ("duration_ms", "total_tokens", "tool_calls")
@@ -20,6 +24,7 @@ def success_reward(
     dispatched: bool,
 ) -> int | None:
     """Evaluate a finalized attempt; None denotes insufficient evidence."""
+
     if dry_run or not terminal_report or not dispatched:
         return None
 

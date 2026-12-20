@@ -47,32 +47,40 @@ def extract_text_from_latex(tex: str) -> str:
     text = re.sub(r"(?m)^%.*$", "", text)
     text = re.sub(
         r"\\documentclass(?:\[[^\]]*\])?\{[^}]*\}",
-        "", text,
+        "",
+        text,
     )
     text = re.sub(r"\\usepackage(?:\[[^\]]*\])?\{[^}]*\}", "", text)
+
     text = re.sub(
         r"\\begin\{(?:document|center|flushleft|flushright)\}",
-        "\n", text,
+        "\n",
+        text,
     )
+
     text = re.sub(
         r"\\end\{(?:document|center|flushleft|flushright)\}",
-        "\n", text,
+        "\n",
+        text,
     )
     text = re.sub(r"\\section\*?\{([^}]*)\}", r"\n\1\n", text)
     text = re.sub(r"\\subsection\*?\{([^}]*)\}", r"\n\1\n", text)
     text = re.sub(r"\\subsubsection\*?\{([^}]*)\}", r"\n\1\n", text)
     text = re.sub(r"\\textbf\{([^}]*)\}", r"\1", text)
+
     text = re.sub(r"\\textit\{([^}]*)\}", r"\1", text)
     text = re.sub(r"\\emph\{([^}]*)\}", r"\1", text)
     text = re.sub(r"\\href\{[^}]*\}\{([^}]*)\}", r"\1", text)
     text = re.sub(r"\\url\{([^}]*)\}", r"\1", text)
     text = re.sub(r"\\item\s*", "\n- ", text)
+
     text = re.sub(r"\\begin\{(?:itemize|enumerate)\}", "\n", text)
     text = re.sub(r"\\end\{(?:itemize|enumerate)\}", "\n", text)
     text = re.sub(r"\\\\", "\n", text)
     text = re.sub(
         r"\\[a-zA-Z@]+(?:\[[^\]]*\])?(?:\{[^}]*\})*",
-        "", text,
+        "",
+        text,
     )
     text = re.sub(r"\$[^$]*\$", "", text)
     text = re.sub(r"[{}]", "", text)
@@ -130,8 +138,13 @@ def ingest_resume_source(src: Path) -> dict[str, Path]:
             shutil.copy2(src, config_paths.RESUME_TEX_PATH)
         artifacts["resume_tex"] = config_paths.RESUME_TEX_PATH
 
-        extracted = extract_text_from_latex(src.read_text(encoding="utf-8"))
-        config_paths.RESUME_PATH.write_text(extracted + "\n", encoding="utf-8")
+        extracted = extract_text_from_latex(
+            src.read_text(encoding="utf-8"),
+        )
+        config_paths.RESUME_PATH.write_text(
+            extracted + "\n",
+            encoding="utf-8",
+        )
         artifacts["resume_txt"] = config_paths.RESUME_PATH
 
     else:

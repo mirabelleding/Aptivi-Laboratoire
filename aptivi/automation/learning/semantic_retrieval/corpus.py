@@ -13,11 +13,15 @@ _QUESTION = re.compile(
 
 
 def digest(text: str) -> str:
-    return sha256(text.encode('utf-8')).hexdigest()
+    return sha256(
+        text.encode('utf-8'),
+    ).hexdigest()
 
 
 def normalize(text: str) -> str:
-    return ' '.join(text.casefold().split())
+    return ' '.join(
+        text.casefold().split(),
+    )
 
 
 @dataclass(frozen=True)
@@ -77,7 +81,9 @@ def parse_answers(text: str) -> list[CorpusEntry]:
 
         if not question or not answer.strip():
             raise ValueError(f'Empty question or answer: {title}')
-        identity = digest(normalize(question))
+        identity = digest(
+            normalize(question),
+        )
 
         if identity in seen:
             raise ValueError(
@@ -101,13 +107,16 @@ def append_answer(
     existing = parse_answers(text)
 
     if not all(v.strip() and '\n' not in v and '\r' not in v for v in (
-        title, question,
+        title,
+        question,
     )):
         raise ValueError(
             'Title and question must be nonempty single lines',
         )
     answer = answer.strip('\n\r')
-    identity = digest(normalize(question))
+    identity = digest(
+        normalize(question),
+    )
 
     for entry in existing:
         if entry.answer_id == identity:
@@ -125,6 +134,7 @@ def append_answer(
         for m in _HEADING.finditer(text)
         if m.group(1) == '##'
     ]
+
     prefix = (
         ''
         if (
@@ -133,6 +143,7 @@ def append_answer(
         )
         else '## Resolved screening answers\n\n'
     )
+
     updated = (
         text + ('\n' if text.endswith('\n') else '\n\n') + prefix
         + block

@@ -62,17 +62,27 @@ def run_job(
         Tuple of (status_string, duration_ms).
     """
     control = control if control is not None else RunControl()
+
     if dashboard is None:
         dashboard = ApplicationDashboard(model=model)
         dashboard.init_worker(worker_id)
     prepared = _prepare_session(
-        job, port, worker_id, model, dry_run, save_page, log_dir,
-        agent, dashboard, telemetry_attempt_id,
+        job,
+        port,
+        worker_id,
+        model,
+        dry_run,
+        save_page,
+        log_dir,
+        agent,
+        dashboard,
+        telemetry_attempt_id,
     )
     worker_dir = prepared.worker_dir
     profile = prepared.profile
     secrets = prepared.secrets
     agent_prompt = prepared.agent_prompt
+
     backend = prepared.backend
     env = prepared.env
     cmd = prepared.cmd
@@ -85,12 +95,27 @@ def run_job(
     proc = None
     watchdog = None
     normal_exit = False
-    stream = SessionStream(backend.name, worker_id, control, dashboard,
-                           telemetry_attempt_id, dry_run, secrets)
+
+    stream = SessionStream(
+        backend.name,
+        worker_id,
+        control,
+        dashboard,
+        telemetry_attempt_id,
+        dry_run,
+        secrets,
+    )
 
     try:
         if control.stop_event.is_set():
-            return ("usage_exhausted" if control.quota_exhausted.is_set() else "skipped"), 0
+            return (
+                (
+                    "usage_exhausted"
+                    if control.quota_exhausted.is_set()
+                    else "skipped"
+                ),
+                0,
+            )
 
         proc = subprocess.Popen(
             cmd,
@@ -106,7 +131,14 @@ def run_job(
         )
 
         if not control.register(worker_id, proc):
-            return ("usage_exhausted" if control.quota_exhausted.is_set() else "skipped"), 0
+            return (
+                (
+                    "usage_exhausted"
+                    if control.quota_exhausted.is_set()
+                    else "skipped"
+                ),
+                0,
+            )
 
         watchdog = ExecutionWatchdog(
             proc,
@@ -124,7 +156,8 @@ def run_job(
             proc.stdin.write(agent_prompt)
             proc.stdin.close()
             mark_agent_context_dispatched(
-                telemetry_attempt_id, agent_prompt,
+                telemetry_attempt_id,
+                agent_prompt,
             )
 
         except BrokenPipeError:
@@ -134,14 +167,19 @@ def run_job(
 
         with (
             redacted_log(worker_log, secrets, buffering=1) as lf,
-            closing(watchdog.lines(proc.stdout)) as lines,
+            closing(
+                watchdog.lines(proc.stdout),
+            ) as lines,
         ):
             lf.write(log_header)
             result = stream.consume(lines, lf)
 
             if result is not None:
                 watchdog.check()
-                return result, int((time.monotonic() - start) * 1000)
+
+                return result, int(
+                    (time.monotonic() - start) * 1000,
+                )
 
         if not control.quota_exhausted.is_set():
             watchdog.wait()
@@ -163,12 +201,15 @@ def run_job(
 
         if returncode and returncode < 0 and not control.quota_exhausted.is_set():
             record_agent_reflection(
-                "", "skipped",
+                "",
+                "skipped",
                 dry_run=dry_run,
                 attempt_id=telemetry_attempt_id,
             )
 
-            return "skipped", int((time.monotonic() - start) * 1000)
+            return "skipped", int(
+                (time.monotonic() - start) * 1000,
+            )
 
         if last_message_path and last_message_path.exists():
             last_message = last_message_path.read_text(
@@ -184,13 +225,30 @@ def run_job(
                 with redacted_log(worker_log, secrets) as lf:
                     lf.write(last_message + "\n")
 
-        return _resolve_result(stream, control, prompt_dispatched, start, worker_id, job, profile, dry_run, dashboard)
+        return _resolve_result(
+            stream,
+            control,
+            prompt_dispatched,
+            start,
+            worker_id,
+            job,
+            profile,
+            dry_run,
+            dashboard,
+        )
 
     except Exception as e:
         return _execution_error(
-            e, stream, control, prompt_dispatched, start,
+            e,
+            stream,
+            control,
+            prompt_dispatched,
+            start,
             watchdog.reason if watchdog is not None else None,
-            worker_id, secrets, dry_run, dashboard,
+            worker_id,
+            secrets,
+            dry_run,
+            dashboard,
         )
 
     finally:
@@ -215,7 +273,8 @@ def run_job(
             watchdog.join_reader()
 
         telemetry.finish_execution(
-            telemetry_attempt_id, stream.tool_calls,
+            telemetry_attempt_id,
+            stream.tool_calls,
             normal_exit=normal_exit,
         )
 
@@ -223,7 +282,10 @@ def run_job(
             try:
                 last_message_path.unlink(missing_ok=True)
             except OSError:
-                logger.warning("Could not remove %s", last_message_path)
+                logger.warning(
+                    "Could not remove %s",
+                    last_message_path,
+                )
 
         if save_page:
             try:
@@ -239,6 +301,7 @@ class PreparedSession:
     secrets: tuple[str, ...]
     agent_prompt: str
     backend: AgentBackend
+
     env: dict[str, str]
     cmd: list[str]
     last_message_path: Path | None
@@ -247,8 +310,16 @@ class PreparedSession:
 
 
 def _prepare_session(
-    job, port, worker_id, model, dry_run, save_page, log_dir,
-    agent, dashboard, attempt_id=None,
+    job,
+    port,
+    worker_id,
+    model,
+    dry_run,
+    save_page,
+    log_dir,
+    agent,
+    dashboard,
+    attempt_id=None,
 ):
     worker_dir = reset_worker_dir(worker_id)
     profile = config_loaders.load_profile()
@@ -272,7 +343,12 @@ def _prepare_session(
     mcp_config_path = config_paths.APP_DIR / f".mcp-apply-{worker_id}.json"
 
     if backend.name == "claude":
-        private_write_text(mcp_config_path, json.dumps(_make_mcp_config(port, mail_context)))
+        private_write_text(
+            mcp_config_path,
+            json.dumps(
+                _make_mcp_config(port, mail_context),
+            ),
+        )
 
     env = os.environ.copy()
     env.pop("CLAUDECODE", None)
@@ -317,14 +393,39 @@ def _prepare_session(
         f"{'=' * 60}\n"
     )
 
-    return PreparedSession(worker_dir, profile, secrets, agent_prompt, backend, env, cmd, last_message_path, worker_log, log_header)
+    return PreparedSession(
+        worker_dir,
+        profile,
+        secrets,
+        agent_prompt,
+        backend,
+        env,
+        cmd,
+        last_message_path,
+        worker_log,
+        log_header,
+    )
 
 
-def _resolve_result(stream, control, prompt_dispatched, start, worker_id, job, profile, dry_run, dashboard):
+def _resolve_result(
+    stream,
+    control,
+    prompt_dispatched,
+    start,
+    worker_id,
+    job,
+    profile,
+    dry_run,
+    dashboard,
+):
     output = "\n".join(stream.text_parts)
 
-    elapsed = int(time.monotonic() - start)
-    duration_ms = int((time.monotonic() - start) * 1000)
+    elapsed = int(
+        time.monotonic() - start,
+    )
+    duration_ms = int(
+        (time.monotonic() - start) * 1000,
+    )
 
     matches = re.findall(
         r"(?m)^RESULT:"
@@ -337,7 +438,11 @@ def _resolve_result(stream, control, prompt_dispatched, start, worker_id, job, p
     if matches:
         status, reason = matches[-1]
         status = status.lower()
-        reason = re.sub(r'[*`"]+$', "", reason.strip()).strip()
+        reason = re.sub(
+            r'[*`"]+$',
+            "",
+            reason.strip(),
+        ).strip()
 
         dashboard.add_event(
             f"[W{worker_id}] {status.upper()} ({elapsed}s): "
@@ -352,7 +457,8 @@ def _resolve_result(stream, control, prompt_dispatched, start, worker_id, job, p
 
         result = f"{status}:{reason}" if reason else status
         record_agent_reflection(
-            stream.final_message, result,
+            stream.final_message,
+            result,
             dry_run=dry_run,
             profile=profile,
             attempt_id=stream.telemetry_attempt_id,
@@ -366,6 +472,7 @@ def _resolve_result(stream, control, prompt_dispatched, start, worker_id, job, p
             stream.submission_possible
             or (prompt_dispatched and not stream.local_quota)
         )
+
         result = (
             "usage_exhausted:submission_uncertain"
             if uncertain
@@ -379,6 +486,7 @@ def _resolve_result(stream, control, prompt_dispatched, start, worker_id, job, p
         status="failed",
         last_action=f"no result ({elapsed}s)",
     )
+
     record_agent_reflection(
         stream.final_message,
         "failed:no_result_line",
@@ -392,16 +500,27 @@ def _resolve_result(stream, control, prompt_dispatched, start, worker_id, job, p
 
 
 def _execution_error(
-    e, stream, control, prompt_dispatched, start, timeout_reason,
-    worker_id, secrets, dry_run, dashboard,
+    e,
+    stream,
+    control,
+    prompt_dispatched,
+    start,
+    timeout_reason,
+    worker_id,
+    secrets,
+    dry_run,
+    dashboard,
 ):
-    duration_ms = int((time.monotonic() - start) * 1000)
+    duration_ms = int(
+        (time.monotonic() - start) * 1000,
+    )
 
     if control.quota_exhausted.is_set():
         uncertain = (
             stream.submission_possible
             or (prompt_dispatched and not stream.local_quota)
         )
+
         result = (
             "usage_exhausted:submission_uncertain"
             if uncertain
@@ -411,7 +530,8 @@ def _execution_error(
         return result, duration_ms
 
     if timeout_reason or isinstance(
-        e, (ExecutionDeadlineExceeded, subprocess.TimeoutExpired),
+        e,
+        (ExecutionDeadlineExceeded, subprocess.TimeoutExpired),
     ):
         reason = timeout_reason or "execution_timeout"
         result = f"needs_review:{reason}"
@@ -419,7 +539,8 @@ def _execution_error(
         uncertain = stream.submission_possible or prompt_dispatched
         logger.warning(
             "Agent stopped: %s; submission_uncertain=%s",
-            reason, uncertain,
+            reason,
+            uncertain,
             extra={"worker_id": worker_id},
         )
         dashboard.add_event(f"[W{worker_id}] {reason.replace('_', ' ')}")
@@ -428,17 +549,25 @@ def _execution_error(
             status="needs_review",
             last_action=reason,
         )
+
         record_agent_reflection(
-            "", result,
+            "",
+            result,
             dry_run=dry_run,
             attempt_id=stream.telemetry_attempt_id,
         )
 
         return result, duration_ms
 
-    safe_error = redact_secrets(str(e), secrets)
+    safe_error = redact_secrets(
+        str(e),
+        secrets,
+    )
+
     logger.error(
-        "Agent execution failed: %s: %s", type(e).__name__, safe_error,
+        "Agent execution failed: %s: %s",
+        type(e).__name__,
+        safe_error,
         extra={"worker_id": worker_id},
     )
     dashboard.add_event(f"[W{worker_id}] ERROR: {safe_error[:40]}")
@@ -448,6 +577,7 @@ def _execution_error(
         status="needs_review",
         last_action=f"ERROR: {safe_error[:25]}",
     )
+
     record_agent_reflection(
         "",
         "needs_review:execution_error",

@@ -22,6 +22,7 @@ def test_employer_matching():
     policy = EmployerExclusions({
         "exclude_employers": ["Acme Inc.", "TCS"],
     })
+
     assert policy.matches(" ACME, Incorporated ")
     assert policy.matches("tcs")
     assert not policy.matches("Acme Research", "not disclosed", None)
@@ -41,12 +42,21 @@ def test_structured_employer():
     ]) == "Acme"
 
     assert structured_employer([
-        {"@type": "Organization", "name": "Acme"},
+        {
+            "@type": "Organization",
+            "name": "Acme",
+        },
     ]) is None
 
     assert structured_employer([
-        {"@type": "JobPosting", "hiringOrganization": {"name": "A"}},
-        {"@type": "JobPosting", "hiringOrganization": {"name": "B"}},
+        {
+            "@type": "JobPosting",
+            "hiringOrganization": {"name": "A"},
+        },
+        {
+            "@type": "JobPosting",
+            "hiringOrganization": {"name": "B"},
+        },
     ]) is None
 
 
@@ -96,6 +106,7 @@ def test_discovery_and_reversible_queues(excluded_search, seed_job):
         ) == 3
 
         queue = prepare_work_queue(conn)
+
         assert conn.scalar(
             select(
                 func.count()
@@ -111,6 +122,7 @@ def test_discovery_and_reversible_queues(excluded_search, seed_job):
 
         excluded_search["exclude_employers"] = []
         queue = prepare_work_queue(conn)
+
         assert conn.scalar(
             select(
                 func.count()
@@ -138,6 +150,7 @@ def test_alias_exclusion_and_targeted_application(
 
     with pipeline_connection() as conn, conn.begin():
         queue = prepare_work_queue(conn)
+
         assert conn.scalar(
             select(
                 func.count()
@@ -173,13 +186,20 @@ def test_skips_excluded_ats_boards_before_network():
     def unexpected(*args):
         pytest.fail("An excluded board should not be fetched")
     result = run_ats_crawl(
-        "greenhouse", unexpected,
+        "greenhouse",
+        unexpected,
         employers={"acme": {"name": "Acme Inc."}},
         search={
             "exclude_employers": ["Acme"],
-            "queries": [{"query": "engineer", "tier": 1}],
+            "queries": [
+                {
+                    "query": "engineer",
+                    "tier": 1,
+                },
+            ],
         },
     )
+
     assert result["status"] == "skipped"
 
 
@@ -194,6 +214,7 @@ def test_skips_excluded_workday_employers_before_network(monkeypatch):
         {"acme": {"name": "Acme Inc."}},
         search_cfg={"exclude_employers": ["Acme"]},
     )
+
     assert result["attempted"] == 0
 
 
@@ -216,6 +237,7 @@ def test_employer_backfill_preserves_application_state(
         remember_employer(conn, url, "Acme")
 
     state = read_job(url)
+
     assert state["employer"] == "Acme"
     assert state["apply_status"] == "failed"
     assert state["apply_attempts"] == 2

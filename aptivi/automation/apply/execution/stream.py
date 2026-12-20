@@ -35,11 +35,13 @@ class SessionStream:
     control: RunControl
     dashboard: ApplicationDashboard
     telemetry_attempt_id: int | None = None
+
     dry_run: bool = False
     secrets: tuple[str, ...] = ()
     tool_calls: int = 0
     submission_possible: bool = False
     local_quota: bool = False
+
     final_message: str = ""
     text_parts: list[str] = field(default_factory=list)
     watchdog: ExecutionWatchdog | None = None
@@ -93,18 +95,24 @@ class SessionStream:
         if self.watchdog is not None:
             if isinstance(event, ToolLifecycleEvent):
                 action = self.watchdog.tool(
-                    event.call_id, event.name, started=event.started,
+                    event.call_id,
+                    event.name,
+                    started=event.started,
                 )
 
                 if action is not None:
                     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     log.write(f"[{timestamp}] {action}\n")
                     self.dashboard.update_state(
-                        self.worker_id, last_action=action,
+                        self.worker_id,
+                        last_action=action,
                     )
 
             elif (
-                isinstance(event, (ToolEvent, ProgressEvent, UsageEvent))
+                isinstance(
+                    event,
+                    (ToolEvent, ProgressEvent, UsageEvent),
+                )
                 or isinstance(event, MessageEvent) and bool(event.text)
             ):
                 self.watchdog.progress()
@@ -140,7 +148,9 @@ class SessionStream:
 
     def _usage(self, event, log):
         telemetry.record_usage_report(
-            self.telemetry_attempt_id, event.backend, event.usage,
+            self.telemetry_attempt_id,
+            event.backend,
+            event.usage,
             cost_usd=event.cost_usd,
             terminal=event.terminal,
         )
@@ -149,13 +159,16 @@ class SessionStream:
             return
         usage = normalize_usage(event.backend, event.usage or {})
         self.dashboard.record_usage(
-            self.worker_id, usage,
+            self.worker_id,
+            usage,
             event.cost_usd or 0.0,
         )
 
         if event.write_summary:
             log.write(
-                f"Usage: {usage.input_tokens:,} input, {usage.cached_input_tokens:,} cached, {usage.output_tokens:,} output\n",
+                f"Usage: {usage.input_tokens:,} input, "
+                f"{usage.cached_input_tokens:,} cached, "
+                f"{usage.output_tokens:,} output\n",
             )
 
     def _tool(self, event, log):

@@ -65,17 +65,31 @@ def setup_worker_profile(worker_id: int) -> Path:
 
     logger.info(
         "[worker-%d] Copying Chrome profile from %s (first time setup)...",
-        worker_id, source.name,
+        worker_id,
+        source.name,
     )
     private_directory(profile_dir)
 
     # Copy essential profile dirs -- skip caches and heavy transient data
     skip = {
-        "ShaderCache", "GrShaderCache", "Service Worker", "Cache",
-        "Code Cache", "GPUCache", "CacheStorage", "Crashpad",
-        "BrowserMetrics", "SafeBrowsing", "Crowd Deny",
-        "MEIPreload", "SSLErrorAssistant", "recovery", "Temp",
-        "SingletonLock", "SingletonSocket", "SingletonCookie",
+        "ShaderCache",
+        "GrShaderCache",
+        "Service Worker",
+        "Cache",
+        "Code Cache",
+        "GPUCache",
+        "CacheStorage",
+        "Crashpad",
+        "BrowserMetrics",
+        "SafeBrowsing",
+        "Crowd Deny",
+        "MEIPreload",
+        "SSLErrorAssistant",
+        "recovery",
+        "Temp",
+        "SingletonLock",
+        "SingletonSocket",
+        "SingletonCookie",
     }
 
     for item in source.iterdir():
@@ -90,13 +104,18 @@ def setup_worker_profile(worker_id: int) -> Path:
                     str(dst),
                     dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns(
-                        "Cache", "Code Cache", "GPUCache",
+                        "Cache",
+                        "Code Cache",
+                        "GPUCache",
                         "Service Worker",
                     ),
                 )
 
             else:
-                shutil.copy2(str(item), str(dst))
+                shutil.copy2(
+                    str(item),
+                    str(dst),
+                )
 
         except (PermissionError, OSError):
             pass  # skip locked files
@@ -115,14 +134,19 @@ def _suppress_restore_nag(profile_dir: Path) -> None:
         return
 
     try:
-        prefs = json.loads(prefs_file.read_text(encoding="utf-8"))
+        prefs = json.loads(
+            prefs_file.read_text(encoding="utf-8"),
+        )
         prefs.setdefault("profile", {})["exit_type"] = "Normal"
         prefs.setdefault("session", {})["restore_on_startup"] = 4  # 4 = open blank
         prefs.setdefault("session", {}).pop("startup_urls", None)
         prefs["credentials_enable_service"] = False
         prefs.setdefault("password_manager", {})["saving_enabled"] = False
         prefs.setdefault("autofill", {})["profile_enabled"] = False
-        prefs_file.write_text(json.dumps(prefs), encoding="utf-8")
+        prefs_file.write_text(
+            json.dumps(prefs),
+            encoding="utf-8",
+        )
 
     except Exception:
         logger.debug(
@@ -175,7 +199,10 @@ def reset_worker_dir(worker_id: int) -> Path:
     worker_dir = config_paths.APPLY_WORKER_DIR / f"worker-{worker_id}"
 
     if worker_dir.exists():
-        shutil.rmtree(str(worker_dir), ignore_errors=True)
+        shutil.rmtree(
+            str(worker_dir),
+            ignore_errors=True,
+        )
     private_directory(worker_dir)
 
     return worker_dir
@@ -228,7 +255,8 @@ class BrowserManager:
             except OSError:
                 continue
             raise ChromeStartupError(
-                f"CDP port {port} is already occupied; close its owning process explicitly",
+                f"CDP port {port} is already occupied; "
+                "close its owning process explicitly",
             )
 
         # Patch preferences to suppress restore nag
@@ -297,10 +325,12 @@ class BrowserManager:
 
         except ChromeStartupError:
             self.cleanup_worker(
-                worker_id, proc,
+                worker_id,
+                proc,
                 port=port,
                 graceful=False,
             )
+
             logger.exception(
                 "[worker-%d] Chrome initialization failed. See %s",
                 worker_id,

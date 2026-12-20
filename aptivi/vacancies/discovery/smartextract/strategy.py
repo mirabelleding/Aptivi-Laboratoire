@@ -17,6 +17,7 @@ def format_strategy_briefing(intel: dict) -> str:
             for j in intel["json_ld"]
             if isinstance(j, dict) and j.get("@type") == "JobPosting"
         ]
+
         other = [
             j
             for j in intel["json_ld"]
@@ -44,6 +45,7 @@ def format_strategy_briefing(intel: dict) -> str:
                 j.get("@type", "?") if isinstance(j, dict) else "?"
                 for j in other
             ]
+
             sections.append(
                 f"Other JSON-LD types (NOT job data): {types}",
             )
@@ -133,10 +135,12 @@ def format_strategy_briefing(intel: dict) -> str:
 
     # DOM stats
     stats = intel.get("dom_stats", {})
-    sections.append(f"\nDOM STATS: {stats.get('total_elements', '?')} elements, "
-                    f"{stats.get('links', '?')} links, {stats.get('headings', '?')} headings, "
-                    f"{stats.get('tables', '?')} tables, {stats.get('articles', '?')} articles, "
-                    f"{stats.get('has_data_ids', '?')} data-id elements")
+    sections.append(
+        f"\nDOM STATS: {stats.get('total_elements', '?')} elements, "
+                        f"{stats.get('links', '?')} links, {stats.get('headings', '?')} headings, "
+                        f"{stats.get('tables', '?')} tables, {stats.get('articles', '?')} articles, "
+                        f"{stats.get('has_data_ids', '?')} data-id elements",
+    )
 
     # Card candidates
     if intel["card_candidates"]:
@@ -145,8 +149,10 @@ def format_strategy_briefing(intel: dict) -> str:
         )
 
         for i, cand in enumerate(intel["card_candidates"]):
-            sections.append(f"  [{i}] parent={cand['parent_selector']} child={cand['child_selector']} "
-                          f"count={cand['total_children']} with_text={cand['with_text']} with_links={cand['with_links']}")
+            sections.append(
+                f"  [{i}] parent={cand['parent_selector']} child={cand['child_selector']} "
+                              f"count={cand['total_children']} with_text={cand['with_text']} with_links={cand['with_links']}",
+            )
 
     else:
         sections.append("\nREPEATING ELEMENTS: none detected")
@@ -196,6 +202,7 @@ def ask_llm(prompt: str) -> tuple[str, float, dict]:
     t0 = time.time()
     text = client.ask(prompt, temperature=0.0, max_tokens=4096)
     elapsed = time.time() - t0
+
     meta = {
         "finish_reason": "stop",
         "prompt_chars": len(prompt),

@@ -38,20 +38,46 @@ def test_workday_enrichment_recovery(database):
     }
     with pipeline_connection(database) as conn, conn.begin():
         assert workday.store_results(conn, [job], {}, {}) == (1, 0)
-        row = conn.execute(select(job_state)).mappings().one()
+        row = conn.execute(
+            select(job_state),
+        ).mappings().one()
+
         assert row["detail_error"] == "HTTP 429"
         assert row["detail_scraped_at"] is None
+
         description = "Detailed description. " * 20
         assert workday.store_results(
-            conn, [{**job, "full_description": description}], {}, {},
+            conn,
+            [
+                {
+                    **job,
+                    "full_description": description,
+                },
+            ],
+            {},
+            {},
         ) == (0, 1)
-        row = conn.execute(select(job_state)).mappings().one()
+
+        row = conn.execute(
+            select(job_state),
+        ).mappings().one()
+
         assert row["full_description"] == description
         assert row["detail_error"] is None
         assert row["detail_scraped_at"] is not None
+
         assert workday.store_results(
-            conn, [{**job, "full_description": "Changed. " * 40}], {}, {},
+            conn,
+            [
+                {
+                    **job,
+                    "full_description": "Changed. " * 40,
+                },
+            ],
+            {},
+            {},
         ) == (0, 1)
+
         assert conn.scalar(
             select(enrichment.c.full_description)
         ) == description
@@ -62,19 +88,24 @@ def test_jobspy_stores_stage_rows(database):
     import pandas as pd
     from aptivi.vacancies.discovery.jobspy import store_jobspy_results
 
-    records = pd.DataFrame([{
-        "job_url": "https://example.org/job",
-        "job_url_direct": "https://example.org/apply",
-        "title": "Engineer",
-        "company": "Acme",
-        "description": "Detailed description. " * 20,
-        "site": "indeed",
-    }])
+    records = pd.DataFrame([
+        {
+            "job_url": "https://example.org/job",
+            "job_url_direct": "https://example.org/apply",
+            "title": "Engineer",
+            "company": "Acme",
+            "description": "Detailed description. " * 20,
+            "site": "indeed",
+        },
+    ])
 
     with pipeline_connection(database) as conn, conn.begin():
         assert store_jobspy_results(conn, records, "search", {}) == (1, 0)
         assert store_jobspy_results(conn, records, "search", {}) == (0, 1)
-        row = conn.execute(select(job_state)).mappings().one()
+        row = conn.execute(
+            select(job_state),
+        ).mappings().one()
+
         assert row["full_description"] == records.iloc[0]["description"]
         assert row["application_url"] == records.iloc[0]["job_url_direct"]
         assert row["detail_scraped_at"] is not None
@@ -82,23 +113,37 @@ def test_jobspy_stores_stage_rows(database):
 
 def test_url_resolution_keeps_job_id(database, monkeypatch):
     monkeypatch.setattr(
-        resolution, "_load_base_urls",
+        resolution,
+        "_load_base_urls",
         lambda: {"board": "https://example.org"},
     )
     with pipeline_connection(database) as conn:
         with conn.begin():
             job_id = conn.execute(
-                jobs.insert().values(url="/job", site="board"),
+                jobs.insert()
+                .values(url="/job", site="board"),
             ).inserted_primary_key[0]
-            conn.execute(enrichment.insert().values(
-                job_id=job_id, application_url="/apply",
-            ))
-            conn.execute(scores.insert().values(
-                job_id=job_id, fit_score=8,
-            ))
+            conn.execute(
+                enrichment.insert()
+                .values(
+                    job_id=job_id,
+                    application_url="/apply",
+                ),
+            )
+
+            conn.execute(
+                scores.insert()
+                .values(
+                    job_id=job_id,
+                    fit_score=8,
+                ),
+            )
         result = resolution.resolve_all_urls(conn)
         assert result["resolved"] == result["app_resolved"] == 1
-        row = conn.execute(select(job_state)).mappings().one()
+        row = conn.execute(
+            select(job_state),
+        ).mappings().one()
+
         assert row["job_id"] == job_id
         assert row["url"] == "https://example.org/job"
         assert row["application_url"] == "https://example.org/apply"
@@ -108,7 +153,12 @@ def test_url_resolution_keeps_job_id(database, monkeypatch):
 @pytest.mark.parametrize("stream", [False, True])
 def test_preparation_pipeline(database, monkeypatch, stream):
     search = {
-        "queries": [{"query": "Engineer", "tier": 1}],
+        "queries": [
+            {
+                "query": "Engineer",
+                "tier": 1,
+            },
+        ],
         "location_accept": ["Toronto"],
     }
     monkeypatch.setattr(loaders, "load_search_config", lambda: search)
@@ -119,24 +169,31 @@ def test_preparation_pipeline(database, monkeypatch, stream):
         lambda: None,
     )
     monkeypatch.setattr(runner, "_STREAM_POLL_INTERVAL", 0.01)
+
     url = "https://boards.greenhouse.io/acme/jobs/123"
 
     def discover(workers):
         return run_ats_crawl(
             "greenhouse",
-            lambda *args: [{
-                "url": url,
-                "application_url": url,
-                "title": "Engineer",
-                "location": "Toronto",
-                "full_description": None,
-            }],
+            lambda *args: [
+                {
+                    "url": url,
+                    "application_url": url,
+                    "title": "Engineer",
+                    "location": "Toronto",
+                    "full_description": None,
+                },
+            ],
             employers={"acme": {"name": "Acme"}},
             workers=workers,
             search=search,
         )
 
-    monkeypatch.setattr(greenhouse, "run_greenhouse_discovery", discover)
+    monkeypatch.setattr(
+        greenhouse,
+        "run_greenhouse_discovery",
+        discover,
+    )
     page = SimpleNamespace(url=url)
     browser = SimpleNamespace(
         new_context=lambda **kwargs: SimpleNamespace(
@@ -144,14 +201,19 @@ def test_preparation_pipeline(database, monkeypatch, stream):
         ),
         close=lambda: None,
     )
+
     playwright = SimpleNamespace(
         chromium=SimpleNamespace(launch=lambda **kwargs: browser),
     )
     monkeypatch.setattr(
-        crawler, "sync_playwright", lambda: nullcontext(playwright),
+        crawler,
+        "sync_playwright",
+        lambda: nullcontext(playwright),
     )
+
     monkeypatch.setattr(
-        crawler, "scrape_detail_page",
+        crawler,
+        "scrape_detail_page",
         lambda *args: {
             "status": "ok",
             "full_description": "Description",
@@ -167,19 +229,27 @@ def test_preparation_pipeline(database, monkeypatch, stream):
             conn.exec_driver_sql("BEGIN IMMEDIATE")
 
         return {
-            "score": 8, "suitability_score": 8, "desirability_score": 5,
-            "keywords": "Python", "reasoning": "Match",
+            "score": 8,
+            "suitability_score": 8,
+            "desirability_score": 5,
+            "keywords": "Python",
+            "reasoning": "Match",
         }
 
     monkeypatch.setattr(scoring, "score_job", score)
     result = runner.run_pipeline(
-        sources=["greenhouse"], stream=stream,
+        sources=["greenhouse"],
+        stream=stream,
     )
+
     assert result["errors"] == {}
     assert [stage["status"] for stage in result["stages"]] == ["ok"] * 3
 
     with pipeline_connection(database) as conn:
-        row = conn.execute(select(job_state)).mappings().one()
+        row = conn.execute(
+            select(job_state),
+        ).mappings().one()
+
         assert row["url"] == url
         assert row["full_description"] == "Description"
         assert row["fit_score"] == 8
@@ -190,4 +260,6 @@ def test_preparation_pipeline(database, monkeypatch, stream):
     assert scoring.run_scoring(rescore=True)["errors"] == 1
 
     with pipeline_connection(database) as conn:
-        assert conn.scalar(select(scores.c.fit_score)) == 8
+        assert conn.scalar(
+            select(scores.c.fit_score),
+        ) == 8

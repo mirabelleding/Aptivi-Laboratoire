@@ -95,7 +95,7 @@ def resolve_all_urls(conn: Connection) -> dict:
         )
         .join(
             enrichment,
-            jobs.c.job_id == enrichment.c.job_id
+            jobs.c.job_id == enrichment.c.job_id,
         )
         .where(
             enrichment.c.application_url.is_not(None),
@@ -148,7 +148,9 @@ def resolve_wttj_urls(conn: Connection) -> int:
             and "/queries" in response.url
         ):
             try:
-                algolia_data["response"] = json.loads(response.text())
+                algolia_data["response"] = json.loads(
+                    response.text(),
+                )
 
             except Exception:
                 pass
@@ -187,7 +189,10 @@ def resolve_wttj_urls(conn: Connection) -> int:
 
             if slug and org_slug:
                 detail_url = f"https://www.welcometothejungle.com/en/companies/{org_slug}/jobs/{slug}"
-                slug_map[slug] = {"url": detail_url, "name": name}
+                slug_map[slug] = {
+                    "url": detail_url,
+                    "name": name,
+                }
 
     updated = 0
 
@@ -215,7 +220,8 @@ def resolve_wttj_urls(conn: Connection) -> int:
 
             except IntegrityError:
                 conn.execute(
-                    jobs.delete().where(jobs.c.url == old_url),
+                    jobs.delete()
+                    .where(jobs.c.url == old_url),
                 )
                 updated += 1
 
@@ -236,7 +242,8 @@ def resolve_wttj_urls(conn: Connection) -> int:
 
                     except IntegrityError:
                         conn.execute(
-                            jobs.delete().where(jobs.c.url == old_url),
+                            jobs.delete()
+                            .where(jobs.c.url == old_url),
                         )
                         updated += 1
                     break

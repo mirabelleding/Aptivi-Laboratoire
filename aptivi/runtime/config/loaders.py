@@ -28,7 +28,8 @@ def load_profile() -> dict:
         ) from None
 
     return validate_config(
-        data, ProfileConfig,
+        data,
+        ProfileConfig,
         str(config_paths.PROFILE_PATH),
     )
 
@@ -52,12 +53,18 @@ def load_search_config() -> dict:
         return {}
 
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = yaml.safe_load(
+            path.read_text(encoding="utf-8"),
+        )
 
     except yaml.YAMLError:
         raise ConfigError(f"{path}: invalid YAML") from None
 
-    return validate_config(data, SearchConfig, str(path))
+    return validate_config(
+        data,
+        SearchConfig,
+        str(path),
+    )
 
 
 def load_sites_config() -> dict:
@@ -68,7 +75,9 @@ def load_sites_config() -> dict:
     if not path.exists():
         return {}
 
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return yaml.safe_load(
+        path.read_text(encoding="utf-8"),
+    ) or {}
 
 
 def load_blocked_sites() -> tuple[set[str], list[str]]:
@@ -79,7 +88,9 @@ def load_blocked_sites() -> tuple[set[str], list[str]]:
     """
     cfg = load_sites_config()
     blocked = cfg.get("blocked", {})
-    sites = set(blocked.get("sites", []))
+    sites = set(
+        blocked.get("sites", []),
+    )
     patterns = blocked.get("url_patterns", [])
 
     return sites, patterns

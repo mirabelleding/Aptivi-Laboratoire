@@ -83,7 +83,9 @@ def _scrape_sites(kwargs):
         try:
             df, failed = _scrape_provider(options)
             failures += int(failed)
-            complete += int(not failed or len(df) > 0)
+            complete += int(
+                not failed or len(df) > 0,
+            )
             frames.append(df)
 
         except Exception as exc:
@@ -96,7 +98,8 @@ def _scrape_sites(kwargs):
             if frames
             else pd.DataFrame()
         ),
-        failures, complete,
+        failures,
+        complete,
     )
 
 
@@ -162,8 +165,12 @@ def _jobspy_location(row) -> str | None:
         else str(location)
     )
 
-    if str(row.get("is_remote", False)).casefold() in (
-        "true", "1", "1.0",
+    if str(
+        row.get("is_remote", False),
+    ).casefold() in (
+        "true",
+        "1",
+        "1.0",
     ):
         return f"{location} (Remote)" if location else "Remote"
 
@@ -189,22 +196,31 @@ def store_jobspy_results(
     exclusions = EmployerExclusions(search_cfg)
 
     for _, row in df.iterrows():
-        url = str(row.get("job_url", ""))
+        url = str(
+            row.get("job_url", ""),
+        )
 
         if not url or url == "nan":
             continue
 
         title = (
-            str(row.get("title", ""))
-            if str(row.get("title", "")) != "nan"
+            str(
+                row.get("title", ""),
+            )
+            if str(
+                row.get("title", ""),
+            ) != "nan"
             else None
         )
 
-        company = employer_name(row.get("company"))
+        company = employer_name(
+            row.get("company"),
+        )
         remember_employer(conn, url, company)
 
         if exclusions.matches(company) or config_loaders.title_excluded(
-            title, exclude_titles,
+            title,
+            exclude_titles,
         ):
             continue
         location_str = _jobspy_location(row)
@@ -217,13 +233,22 @@ def store_jobspy_results(
         min_amt = row.get("min_amount")
         max_amt = row.get("max_amount")
         interval = (
-            str(row.get("interval", ""))
-            if str(row.get("interval", "")) != "nan"
+            str(
+                row.get("interval", ""),
+            )
+            if str(
+                row.get("interval", ""),
+            ) != "nan"
             else ""
         )
+
         currency = (
-            str(row.get("currency", ""))
-            if str(row.get("currency", "")) != "nan"
+            str(
+                row.get("currency", ""),
+            )
+            if str(
+                row.get("currency", ""),
+            ) != "nan"
             else ""
         )
 
@@ -238,11 +263,18 @@ def store_jobspy_results(
                 salary += f"/{interval}"
 
         description = (
-            str(row.get("description", ""))
-            if str(row.get("description", "")) != "nan"
+            str(
+                row.get("description", ""),
+            )
+            if str(
+                row.get("description", ""),
+            ) != "nan"
             else None
         )
-        site_name = str(row.get("site", source_label))
+
+        site_name = str(
+            row.get("site", source_label),
+        )
         site_label = f"{site_name}"
 
         strategy = "jobspy"
@@ -257,8 +289,12 @@ def store_jobspy_results(
 
         # Extract apply URL if JobSpy provided it
         apply_url = (
-            str(row.get("job_url_direct", ""))
-            if str(row.get("job_url_direct", "")) != "nan"
+            str(
+                row.get("job_url_direct", ""),
+            )
+            if str(
+                row.get("job_url_direct", ""),
+            ) != "nan"
             else None
         )
 
@@ -282,12 +318,15 @@ def store_jobspy_results(
         if job_id is None:
             existing += 1
             continue
-        conn.execute(enrichment.insert().values(
-            job_id=job_id,
-            full_description=full_description,
-            application_url=apply_url,
-            detail_scraped_at=detail_scraped_at,
-        ))
+        conn.execute(
+            enrichment.insert()
+            .values(
+                job_id=job_id,
+                full_description=full_description,
+                application_url=apply_url,
+                detail_scraped_at=detail_scraped_at,
+            ),
+        )
         new += 1
 
     return new, existing
@@ -426,15 +465,21 @@ def _run_one_search(
 
     # Filter by location before storing
     before = len(df)
-    df = df[df.apply(lambda row: _location_ok(
-        _jobspy_location(row),
-        accept_locs, reject_locs,
-    ), axis=1)]
+    df = df[df.apply(
+        lambda row: _location_ok(
+            _jobspy_location(row),
+            accept_locs,
+            reject_locs,
+        ),
+        axis=1,
+    )]
     filtered = before - len(df)
 
     with conn.begin():
         new, existing = store_jobspy_results(
-            conn, df, s["query"],
+            conn,
+            df,
+            s["query"],
             search_cfg=search_cfg,
         )
 
@@ -476,7 +521,9 @@ def search_jobs(
 
     log.info(
         "Search: \"%s\" in %s | sites=%s | remote=%s",
-        query, location, sites,
+        query,
+        location,
+        sites,
         remote_only,
     )
 
@@ -514,7 +561,12 @@ def search_jobs(
     except Exception as e:
         log.error("JobSpy search failed: %s", e)
 
-        return {"error": str(e), "total": 0, "new": 0, "existing": 0}
+        return {
+            "error": str(e),
+            "total": 0,
+            "new": 0,
+            "existing": 0,
+        }
 
     total = len(df)
     log.info("JobSpy returned %d results", total)
@@ -535,16 +587,27 @@ def search_jobs(
 
     with pipeline_connection() as conn, conn.begin():
         new, existing = store_jobspy_results(conn, df, query)
-        db_total = conn.scalar(select(func.count()).select_from(jobs))
+        db_total = conn.scalar(
+            select(
+                func.count(),
+            )
+            .select_from(jobs),
+        )
+
         pending = conn.scalar(
-            select(func.count())
+            select(
+                func.count(),
+            )
             .select_from(job_state)
-            .where(job_state.c.detail_scraped_at.is_(None)),
+            .where(
+                job_state.c.detail_scraped_at.is_(None),
+            ),
         )
     log.info("Stored: %d new, %d already in DB", new, existing)
     log.info(
         "DB total: %d jobs, %d pending detail scrape",
-        db_total, pending,
+        db_total,
+        pending,
     )
 
     return {
@@ -602,9 +665,17 @@ def _full_crawl(
 
     proxy_config = parse_proxy(proxy) if proxy else None
 
-    log.info("Full crawl: %d search combinations", len(searches))
-    log.info("Sites: %s | Results/site: %d | Hours old: %d",
-             ", ".join(sites), results_per_site, hours_old)
+    log.info(
+        "Full crawl: %d search combinations",
+        len(searches),
+    )
+
+    log.info(
+        "Sites: %s | Results/site: %d | Hours old: %d",
+        ", ".join(sites),
+        results_per_site,
+        hours_old,
+    )
 
     total_new = 0
     total_existing = 0
@@ -615,10 +686,16 @@ def _full_crawl(
     with pipeline_connection() as conn:
         for s in searches:
             result = _run_one_search(
-                conn, s, sites, results_per_site,
+                conn,
+                s,
+                sites,
+                results_per_site,
                 hours_old,
-                proxy_config, defaults,
-                accept_locs, reject_locs, glassdoor_map,
+                proxy_config,
+                defaults,
+                accept_locs,
+                reject_locs,
+                glassdoor_map,
                 search_cfg=search_cfg,
             )
             completed += 1
@@ -632,15 +709,24 @@ def _full_crawl(
                     "Progress: %d/%d queries done (%d new, %d dupes, %d errors)",
                     completed,
                     len(searches),
-                    total_new, total_existing, total_errors,
+                    total_new,
+                    total_existing,
+                    total_errors,
                 )
 
         # Final stats
-        db_total = conn.scalar(select(func.count()).select_from(jobs))
+        db_total = conn.scalar(
+            select(
+                func.count(),
+            )
+            .select_from(jobs),
+        )
 
     log.info(
         "Full crawl complete: %d new | %d dupes | %d errors | %d total in DB",
-        total_new, total_existing, total_errors,
+        total_new,
+        total_existing,
+        total_errors,
         db_total,
     )
 

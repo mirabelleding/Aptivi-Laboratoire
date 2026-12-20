@@ -66,11 +66,14 @@ def rank_candidates(
         tied = [candidate for _, candidate in group]
 
         if efficiency_enabled:
-            measured = iter(sorted(
-                (c for c in tied if c.efficiency is not None),
-                key=lambda c: c.efficiency,
-                reverse=True,
-            ))
+            measured = iter(
+                sorted(
+                    (c for c in tied if c.efficiency is not None),
+                    key=lambda c: c.efficiency,
+                    reverse=True,
+                ),
+            )
+
             tied = [
                 next(measured) if c.efficiency is not None else c
                 for c in tied
@@ -93,5 +96,7 @@ def thompson_rank(
     ]
 
     return rank_candidates(
-        candidates, scores, efficiency_enabled=efficiency_enabled,
+        candidates,
+        scores,
+        efficiency_enabled=efficiency_enabled,
     )
