@@ -22,8 +22,10 @@ source:
     - docs/Integrations.md
     - docs/Telemetry-Analysis.md
     - docs/Security.md
-    - docs/CONTRIBUTING.md
-    - docs/CHANGELOG.md
+    - group: Development
+      documents:
+        - docs/CONTRIBUTING.md
+        - docs/CHANGELOG.md
 
   trusted_html: false
 
