@@ -107,8 +107,11 @@ suspension and are enforced at the first scheduling opportunity after
 resume. The deadline covers the agent subprocess, not upstream vacancy
 acquisition, browser startup, prompt preparation or final cleanup.
 
-Timeouts are persisted as distinct `needs_review` reasons; interrupted
-applications are not automatically retried. When submission may have
+Timeouts are persisted as distinct `needs_review` reasons. An interrupted
+application attempt is recorded as `needs_review:interrupted`, including
+termination by a requested interruption where the subprocess does not return
+a negative exit code. It is excluded from automatic retry and failed-job
+reset. A claim released before dispatch restores its prior state. When submission may have
 occurred, the worker log records submission uncertainty. Existing duration
 and token-usage telemetry semantics are unchanged. Tool start and finish
 timestamps and elapsed durations are written to worker logs without

@@ -215,7 +215,7 @@ handle operations whose semantics can be specified programmatically.
 |---|---|
 | Configuration validation | Strict Pydantic schemas |
 | Vacancy identity and acquisition | Canonicalization, database predicates, and transactions |
-| Candidate suitability and desirability | LLM evaluation with programmatic score aggregation |
+| Candidate suitability and desirability | LLM evaluation of independent components; deterministic fit derivation at selection and reporting |
 | Narrative answer retrieval | Exact matching, local neural embedding inference, and similarity ranking |
 | Narrative compatibility and field entry | Agent-mediated selection and browser interaction |
 | Simplify control inspection and activation | Dedicated Python/Playwright MCP integration |

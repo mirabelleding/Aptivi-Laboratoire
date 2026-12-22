@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 
 from aptivi.config.paths import APP_DIR
 from aptivi.vacancies.database import pipeline_connection
+from aptivi.vacancies.fit import with_fit_score
 from aptivi.vacancies.schema import job_state
 
 console = Console()
@@ -29,7 +30,8 @@ def generate_dashboard(output_path: str | None = None) -> str:
         else APP_DIR / "dashboard.html"
     )
 
-    c = job_state.c
+    scored_state = with_fit_score(job_state)
+    c = scored_state.c
     count = func.count()
     high = count.filter(c.fit_score >= 7).label("high_fit")
     total_count = count.label("total")
@@ -48,7 +50,7 @@ def generate_dashboard(output_path: str | None = None) -> str:
                 ),
                 high,
             )
-            .select_from(job_state),
+            .select_from(scored_state),
         ).one()
 
         score_dist = dict(

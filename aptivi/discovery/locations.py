@@ -75,24 +75,18 @@ def is_fully_remote(location: str | None) -> bool:
     )
 
 
-def remote_allowed(location: str | None, search: dict) -> bool:
-    """Apply the shared remote preference without changing legacy physical filters."""
+def location_matches(
+    location: str | None,
+    search: dict,
+    *,
+    require_location: bool | None = None,
+    filter_physical: bool = True,
+) -> bool:
+    if require_location is None:
+        require_location = search.get("ats_require_location", True)
 
-    if not is_fully_remote(location):
-        return True
-
-    if not search.get("include_remote", True):
-        return False
-
-    if search.get("ats_remote_countries"):
-        return location_matches(location, search)
-
-    return True
-
-
-def location_matches(location, search):
     if not location or not location.strip():
-        return not search.get("ats_require_location", True)
+        return not require_location
     accept = search.get("location_accept") or []
     reject = search.get("location_reject_non_remote") or []
     remote = is_fully_remote(location)
@@ -101,18 +95,24 @@ def location_matches(location, search):
         return False
 
     if not remote:
+        if not filter_physical:
+            return True
+
         # Do not let 'Remote' satisfy an onsite/hybrid location constraint.
         physical = [p for p in accept if not _REMOTE.search(p)]
 
         return (
-            not any(_literal(location,p) for p in reject)
-            and ((
+            not any(
+                _literal(location, pattern)
+                for pattern in reject
+            )
+            and (
                 not accept
                 or any(
-                    _literal(location,p)
-                    for p in physical
+                    _literal(location, pattern)
+                    for pattern in physical
                 )
-            ))
+            )
         )
     targets = {
         _NORMAL.get(
@@ -123,16 +123,22 @@ def location_matches(location, search):
     }
 
     if not targets:
+        if not filter_physical:
+            return True
+
         # Backward compatibility for users without an explicit country policy.
         return (
-            not any(_literal(location,p) for p in reject)
-            and ((
+            not any(
+                _literal(location, pattern)
+                for pattern in reject
+            )
+            and (
                 not accept
                 or any(
-                    _literal(location,p)
-                    for p in accept
+                    _literal(location, pattern)
+                    for pattern in accept
                 )
-            ))
+            )
         )
 
     for target in targets:

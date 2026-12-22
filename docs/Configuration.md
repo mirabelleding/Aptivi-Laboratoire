@@ -50,6 +50,65 @@ listing title/location changes. Cache entries are stored in the existing jobs
 database. A zero cache lifetime disables cache reads and writes.
 
 
+#### Scoring weights
+
+When supplied, both weights must be finite numbers in the interval [0, 1]
+and sum to one. A positive desirability weight requires nonblank candidate
+preferences. When the weights section is omitted, suitability has weight
+1 and desirability has weight 0. The packaged search template specifies equal
+weights and placeholder preferences; replace those preferences before use.
+
+```yaml
+scoring:
+  weights:
+    suitability: 0.6
+    desirability: 0.4
+  candidate_preferences: |
+    Computational library development and machine learning implementation.
+```
+
+Both component scores remain authoritative when weights change. The weighted
+fit score is not stored in the pipeline database.
+
+#### Migration of existing scores
+
+Back up `db/pipeline.db` before upgrading. On opening a legacy database,
+Aptivi removes the `scores.fit_score` column if all previously stored
+aggregate scores have both component assessments. Existing scores, reasoning,
+and application state are preserved. If a legacy aggregate lacks either
+component, migration stops before dropping the column. Inspect those rows
+before deciding whether to backfill from authoritative records or discard
+the legacy aggregate and rescore the vacancy.
+
+```sql
+SELECT job_id, fit_score, suitability_score, desirability_score
+FROM scores
+WHERE fit_score IS NOT NULL
+  AND (suitability_score IS NULL OR desirability_score IS NULL);
+```
+
+The migration does not infer two independent assessments from one aggregate.
+Historical weighted scores already recorded in application telemetry remain
+available; new attempts do not persist an aggregate score.
+
+#### Locations and proxy
+
+All discovery providers use the same location decision mechanism in
+`discovery/locations.py`. Physical acceptance and rejection patterns,
+explicit remote eligibility, recognized remote country scopes and unknown
+location handling are evaluated according to the configured policy.
+The existing `ats_remote_countries` and `ats_allow_unscoped_remote` keys
+also govern remote location decisions by non-ATS providers.
+`ats_require_location` controls public ATS records, and
+`workday_location_filter` controls Workday physical location filtering.
+
+A configured proxy must use `host:port` or `host:port:user:pass`.
+JobSpy, Workday and Playwright detail enrichment use a shared parser.
+Workday constructs a request opener for the current invocation; an
+unconfigured Workday proxy uses a direct opener rather than inheriting a
+previous invocation's proxy or environment proxy. Enrichment browser launch
+parameters are likewise passed explicitly.
+
 ### `.env`
 
 Runtime configuration, LLM providers, model selection, and application preferences.
@@ -76,6 +135,15 @@ APTIVI_AGENT=codex
 | `APTIVI_VIEWPORT_SIZE` | Playwright viewport dimensions in `widthxheight` format. Defaults to `1280x900`. |
 | `CHROME_PATH` | Override the browser executable path |
 | `APTIVI_DIR` | Override the application data directory. Defaults to `~/.aptivi/`. |
+
+An explicitly configured provider, application backend or browser path must
+be valid. Automatic provider/backend detection applies only when the
+corresponding setting is absent, not when it is blank or invalid.
+`aptivi doctor` and the scoring/application gates share local capability
+checks. HTTP-based preparation providers are checked for configuration,
+not for remote credential validity or model availability. Codex login
+status is checked locally; application prerequisites are independent of
+preparation provider readiness.
 
 See [examples/.env.example](../examples/.env.example) for an example
 environment configuration.

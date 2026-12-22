@@ -8,6 +8,7 @@ from aptivi.config import loaders as config_loaders
 from aptivi.config import settings as config_settings
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.employers import resolve_employer_scope
+from aptivi.vacancies.fit import scoring_weights, with_fit_score
 from aptivi.vacancies.identity import canonical_job_identity
 from aptivi.vacancies.queue import prepare_work_queue, resolve_target
 from aptivi.vacancies.repository import upsert_application
@@ -26,7 +27,11 @@ def acquire_job(
 ) -> dict | None:
     with pipeline_connection() as conn, conn.begin():
         conn.exec_driver_sql("BEGIN IMMEDIATE")
-        queue = prepare_work_queue(conn)
+        search = config_loaders.load_search_config()
+        queue = with_fit_score(
+            prepare_work_queue(conn, search),
+            scoring_weights(search),
+        )
         c = queue.c
 
         register_identity_claim_predicate(conn)

@@ -360,8 +360,12 @@ def _refresh_enrichment(
     """Preserve the descriptions of previously scored vacancies."""
     desc = job.get("full_description")
     has_score = conn.scalar(
-        select(scores.c.fit_score)
-        .where(scores.c.job_id == job_id),
+        select(scores.c.job_id)
+        .where(
+            scores.c.job_id == job_id,
+            scores.c.suitability_score.is_not(None),
+            scores.c.desirability_score.is_not(None),
+        ),
     ) is not None
     c = enrichment.c
     stmt = (

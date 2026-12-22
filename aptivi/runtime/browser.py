@@ -12,7 +12,14 @@ def get_chrome_path() -> str:
     """
     env_path = os.environ.get("CHROME_PATH")
 
-    if env_path and Path(env_path).exists():
+    if env_path is not None:
+        if (
+            not env_path
+            or not Path(env_path).is_file()
+            or not os.access(env_path, os.X_OK)
+        ):
+            raise FileNotFoundError("CHROME_PATH must identify an executable browser.")
+
         return env_path
 
     system = platform.system()
@@ -64,7 +71,7 @@ def get_chrome_path() -> str:
                 )
 
     for c in candidates:
-        if c and c.exists():
+        if c.is_file() and os.access(c, os.X_OK):
             return str(c)
 
     # Fall back to PATH search

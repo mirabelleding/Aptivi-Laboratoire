@@ -131,7 +131,7 @@ def _run(
     )
     console.print(f"Logs: {run_log_dir}")
     console.print(
-        "[dim]Ctrl+C = skip current job(s) | Ctrl+C x2 = stop[/dim]",
+        "[dim]Ctrl+C = interrupt current job(s) | Ctrl+C x2 = stop[/dim]",
     )
 
     # Double Ctrl+C handler
@@ -143,7 +143,7 @@ def _run(
 
         if _ctrl_c_count == 1:
             console.print(
-                "\n[yellow]Skipping current job(s)... (Ctrl+C again to STOP)[/yellow]",
+                "\n[yellow]Interrupting current job(s) — review required. (Ctrl+C again to STOP)[/yellow]",
             )
             control.interrupt_active()
 

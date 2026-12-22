@@ -2,6 +2,7 @@ import logging
 import re
 import threading
 from datetime import datetime, timezone
+from threading import Event
 
 from jobspy import scrape_jobs
 from sqlalchemy import Connection, func, select
@@ -9,7 +10,8 @@ from sqlalchemy.dialects.sqlite import insert
 
 from aptivi.config import loaders as config_loaders
 from aptivi.discovery.jobspy_errors import capture_provider_errors
-from aptivi.discovery.locations import remote_allowed
+from aptivi.discovery.locations import location_matches
+from aptivi.runtime.network import parse_proxy
 from aptivi.runtime.rate_limit import (
     RateLimited,
     budget_for,
@@ -24,10 +26,6 @@ from aptivi.vacancies.schema import enrichment, job_state, jobs
 log = logging.getLogger(__name__)
 _jobspy_lock = threading.Lock()
 
-
-# -- Proxy parsing -----------------------------------------------------------
-
-from aptivi.runtime.network import parse_proxy
 
 # -- Retry wrapper -----------------------------------------------------------
 
@@ -65,7 +63,7 @@ def _scrape_provider(kwargs):
         return budget.call(scrape)
 
 
-def _scrape_sites(kwargs):
+def _scrape_sites(kwargs, stop_event: Event | None = None):
     """Isolate providers to retain valid results when another is rate limited."""
     import pandas as pd
     frames = []
@@ -73,6 +71,9 @@ def _scrape_sites(kwargs):
     complete = 0
 
     for site in kwargs["site_name"]:
+        if stop_event is not None and stop_event.is_set():
+            break
+
         options = dict(kwargs, site_name=[site])
 
         if site != "linkedin":
@@ -101,60 +102,6 @@ def _scrape_sites(kwargs):
     )
 
 
-# -- Location filtering ------------------------------------------------------
-
-def _load_location_config(
-    search_cfg: dict,
-) -> tuple[
-    list[str],
-    list[str],
-]:
-    """Extract accept/reject location lists from search config.
-
-    Falls back to sensible defaults if not defined in the YAML.
-    """
-    accept = search_cfg.get("location_accept", [])
-    reject = search_cfg.get("location_reject_non_remote", [])
-
-    return accept, reject
-
-
-def _location_ok(
-    location: str | None,
-    accept: list[str],
-    reject: list[str],
-) -> bool:
-    """Check if a job location passes the user's location filter.
-
-    Remote jobs are always accepted. Non-remote jobs must match an accept
-    pattern and not match a reject pattern.
-    """
-
-    if not location:
-        return True  # unknown location -- keep it, let scorer decide
-
-    loc = location.lower()
-
-    # # Remote jobs always OK
-    # if any(r in loc for r in ("remote", "anywhere", "work from home", "wfh", "distributed")):
-    #     return True
-
-    # Reject non-remote matches
-    for r in reject:
-        if r.lower() in loc:
-            return False
-
-    # Accept matches
-    for a in accept:
-        if a.lower() in loc:
-            return True
-
-    # No match -- reject unknown
-    return False
-
-
-# -- DB storage (JobSpy DataFrame -> SQLite) ---------------------------------
-
 def _jobspy_location(row) -> str | None:
     location = row.get("location")
     location = (
@@ -180,6 +127,8 @@ def store_jobspy_results(
     df,
     source_label: str,
     search_cfg: dict | None = None,
+    *,
+    diagnostics: dict | None = None,
 ) -> tuple[int, int]:
     """Store JobSpy DataFrame results into the DB. Returns (new, existing)."""
     now = datetime.now(timezone.utc).isoformat()
@@ -223,7 +172,14 @@ def store_jobspy_results(
             continue
         location_str = _jobspy_location(row)
 
-        if not remote_allowed(location_str, search_cfg):
+        if not location_matches(
+            location_str,
+            search_cfg,
+            require_location=False,
+        ):
+            if diagnostics is not None:
+                diagnostics["filtered"] += 1
+
             continue
 
         # Build salary string from min/max
@@ -340,10 +296,9 @@ def _run_one_search(
     hours_old: int,
     proxy_config: dict | None,
     defaults: dict,
-    accept_locs: list[str],
-    reject_locs: list[str],
     glassdoor_map: dict,
     search_cfg: dict | None = None,
+    stop_event: Event | None = None,
 ) -> dict:
     """Run a single search query and store results in DB."""
     s = search
@@ -387,7 +342,7 @@ def _run_one_search(
             kwargs["linkedin_fetch_description"] = True
 
         try:
-            df, failures, complete = _scrape_sites(kwargs)
+            df, failures, complete = _scrape_sites(kwargs, **({"stop_event": stop_event} if stop_event is not None else {}))
             failed_groups += failures
             complete_groups += complete
             all_dfs.append(df)
@@ -397,7 +352,7 @@ def _run_one_search(
             log.error("[%s] (non-gd): %s", label, e)
 
     # Run Glassdoor separately with simplified location
-    if has_glassdoor:
+    if has_glassdoor and not (stop_event is not None and stop_event.is_set()):
         gd_kwargs = {
             "site_name": ["glassdoor"],
             "search_term": s["query"],
@@ -415,7 +370,7 @@ def _run_one_search(
             gd_kwargs["proxies"] = [proxy_config["jobspy"]]
 
         try:
-            gd_df, failures, complete = _scrape_sites(gd_kwargs)
+            gd_df, failures, complete = _scrape_sites(gd_kwargs, **({"stop_event": stop_event} if stop_event is not None else {}))
             failed_groups += failures
             complete_groups += complete
             all_dfs.append(gd_df)
@@ -461,17 +416,8 @@ def _run_one_search(
             "label": label,
         }
 
-    # Filter by location before storing
     before = len(df)
-    df = df[df.apply(
-        lambda row: _location_ok(
-            _jobspy_location(row),
-            accept_locs,
-            reject_locs,
-        ),
-        axis=1,
-    )]
-    filtered = before - len(df)
+    diagnostics = {"filtered": 0}
 
     with conn.begin():
         new, existing = store_jobspy_results(
@@ -479,8 +425,10 @@ def _run_one_search(
             df,
             s["query"],
             search_cfg=search_cfg,
+            diagnostics=diagnostics,
         )
 
+    filtered = diagnostics["filtered"]
     msg = f"[{label}] {before} results -> {new} new, {existing} dupes"
 
     if filtered:
@@ -515,7 +463,7 @@ def search_jobs(
     if sites is None:
         sites = ["indeed", "linkedin", "zip_recruiter"]
 
-    proxy_config = parse_proxy(proxy) if proxy else None
+    proxy_config = parse_proxy(proxy)
 
     log.info(
         "Search: \"%s\" in %s | sites=%s | remote=%s",
@@ -626,6 +574,7 @@ def _full_crawl(
     results_per_site: int = 100,
     hours_old: int = 72,
     proxy: str | None = None,
+    stop_event: Event | None = None,
 ) -> dict:
     """Run all search queries from search config across all locations."""
 
@@ -637,7 +586,6 @@ def _full_crawl(
     locs = search_cfg.get("locations", [])
     defaults = search_cfg.get("defaults", {})
     glassdoor_map = search_cfg.get("glassdoor_location_map", {})
-    accept_locs, reject_locs = _load_location_config(search_cfg)
 
     if tiers:
         queries = [q for q in queries if q.get("tier") in tiers]
@@ -661,7 +609,7 @@ def _full_crawl(
                 "tier": q.get("tier", 0),
             })
 
-    proxy_config = parse_proxy(proxy) if proxy else None
+    proxy_config = parse_proxy(proxy)
 
     log.info(
         "Full crawl: %d search combinations",
@@ -683,6 +631,9 @@ def _full_crawl(
 
     with pipeline_connection() as conn:
         for s in searches:
+            if stop_event is not None and stop_event.is_set():
+                break
+
             result = _run_one_search(
                 conn,
                 s,
@@ -691,10 +642,9 @@ def _full_crawl(
                 hours_old,
                 proxy_config,
                 defaults,
-                accept_locs,
-                reject_locs,
                 glassdoor_map,
                 search_cfg=search_cfg,
+                stop_event=stop_event,
             )
             completed += 1
             total_new += result["new"]
@@ -733,7 +683,7 @@ def _full_crawl(
         "existing": total_existing,
         "errors": total_errors,
         "failed": total_failed,
-        "attempted": len(searches),
+        "attempted": completed,
         "db_total": db_total,
         "queries": len(searches),
     }
@@ -741,7 +691,10 @@ def _full_crawl(
 
 # -- Public entry point ------------------------------------------------------
 
-def run_discovery(cfg: dict | None = None) -> dict:
+def run_discovery(
+    cfg: dict | None = None,
+    stop_event: Event | None = None,
+) -> dict:
     """Main entry point for JobSpy-based job discovery.
 
     Loads search queries and locations from the user's search config YAML,
@@ -801,4 +754,5 @@ def run_discovery(cfg: dict | None = None) -> dict:
         results_per_site=results_per_site,
         hours_old=hours_old,
         proxy=proxy,
+        stop_event=stop_event,
     )

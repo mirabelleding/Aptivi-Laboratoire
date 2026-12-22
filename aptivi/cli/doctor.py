@@ -14,8 +14,6 @@ def doctor(
     ),
 ) -> None:
     """Check your setup and diagnose missing requirements."""
-    import shutil
-
     from aptivi.config.environ import load_env
     from aptivi.config.paths import (
         PROFILE_PATH,
@@ -23,17 +21,6 @@ def doctor(
         RESUME_PDF_PATH,
         SEARCH_CONFIG_PATH,
     )
-    from aptivi.config.selection import (
-        get_agent_backend_name as get_agent_backend,
-    )
-    from aptivi.config.selection import (
-        get_llm_provider,
-    )
-    from aptivi.runtime.browser import get_chrome_path
-    from aptivi.runtime.capabilities import (
-        codex_login_status,
-    )
-
     load_env()
 
     ok_mark = "[green]OK[/green]"
@@ -171,98 +158,16 @@ def doctor(
                 (f"{provider} registry", fail_mark, str(exc)),
             )
 
-    # jobspy (discovery dep installed separately)
-    try:
-        results.append(
-            (
-                "python-jobspy",
-                ok_mark,
-                "Job board scraping available",
-            ),
-        )
-
-    except ImportError:
-        results.append(
-            (
-                "python-jobspy",
-                warn_mark,
-                ('pip install --no-deps python-jobspy && pip install pydantic tls-client '
-                'requests markdownify regex'),
-            )
-        )
-
-    # --- Tier 2 checks ---
     import os
-    provider = get_llm_provider()
-    model = os.environ.get("LLM_MODEL", "")
 
-    if provider == "gemini":
+    from aptivi.runtime.capabilities import TIER_LABELS, assess_capabilities
+
+    report = assess_capabilities()
+
+    for check in (report.preparation, *report.application):
         results.append(
-            (
-                "LLM provider",
-                ok_mark,
-                f"Gemini ({model or 'gemini-2.0-flash'})",
-            )
+            (check.name, ok_mark if check.available else fail_mark, check.detail),
         )
-
-    elif provider == "openai":
-        results.append(
-            (
-                "LLM provider",
-                ok_mark,
-                f"OpenAI ({model or 'gpt-4o-mini'})",
-            )
-        )
-
-    elif provider == "local":
-        results.append(
-            (
-                "LLM provider",
-                ok_mark,
-                f"Local: {os.environ.get('LLM_URL')}",
-            )
-        )
-
-    elif provider == "codex":
-        ok, detail = codex_login_status()
-
-        if ok:
-            results.append(
-                (
-                    "LLM provider",
-                    ok_mark,
-                    f"Codex ({model or 'gpt-5.4-mini'})",
-                )
-            )
-
-            results.append(
-                ("Codex login", ok_mark, detail)
-            )
-
-        else:
-            results.append(
-                (
-                    "LLM provider",
-                    fail_mark,
-                    "Codex selected but not logged in",
-                )
-            )
-
-            results.append(
-                ("Codex login", fail_mark, detail)
-            )
-
-    else:
-        results.append(
-            (
-                "LLM provider",
-                fail_mark,
-                "Set LLM_PROVIDER in ~/.aptivi/settings/.env (run 'aptivi init')",
-            )
-        )
-
-    # --- Tier 3 checks ---
-    import os
 
     if (
         os.getenv("APTIVI_GMAIL_ENABLED", "false").lower()
@@ -301,95 +206,6 @@ def doctor(
     else:
         results.append(
             ("Gmail integration", warn_mark, "Disabled")
-        )
-
-    backend = get_agent_backend()
-    results.append(
-        ("Agent backend", ok_mark, backend)
-    )
-
-    if backend == "codex":
-        from aptivi.runtime.capabilities import (
-            codex_login_status,
-        )
-        codex_bin = shutil.which("codex")
-
-        if codex_bin:
-            ok, detail = codex_login_status()
-
-            if ok:
-                results.append(
-                    ("Codex CLI", ok_mark, codex_bin)
-                )
-                results.append(
-                    ("Codex login", ok_mark, detail)
-                )
-
-            else:
-                results.append(
-                    ("Codex CLI", ok_mark, codex_bin)
-                )
-                results.append(
-                    ("Codex login", fail_mark, detail)
-                )
-
-        else:
-            results.append(
-                (
-                    "Codex CLI",
-                    fail_mark,
-                    "Install Codex from https://github.com/openai/codex",
-                )
-            )
-
-    else:
-        claude_bin = shutil.which("claude")
-
-        if claude_bin:
-            results.append(
-                ("Claude Code CLI", ok_mark, claude_bin)
-            )
-
-        else:
-            results.append(
-                (
-                    "Claude Code CLI",
-                    fail_mark,
-                    "Install from https://claude.ai/code (needed for auto-apply)",
-                )
-            )
-
-    # Chrome
-    try:
-        chrome_path = get_chrome_path()
-        results.append(
-            ("Chrome/Chromium", ok_mark, chrome_path),
-        )
-
-    except FileNotFoundError:
-        results.append(
-            (
-                "Chrome/Chromium",
-                fail_mark,
-                "Install Chrome or set CHROME_PATH env var (needed for auto-apply)",
-            )
-        )
-
-    # Node.js / npx (for Playwright MCP)
-    npx_bin = shutil.which("npx")
-
-    if npx_bin:
-        results.append(
-            ("Node.js (npx)", ok_mark, npx_bin)
-        )
-
-    else:
-        results.append(
-            (
-                "Node.js (npx)",
-                fail_mark,
-                "Install Node.js 18+ from nodejs.org (needed for auto-apply)",
-            )
         )
 
     # CapSolver (optional)
@@ -456,11 +272,7 @@ def doctor(
     console.print()
 
     # Tier summary
-    from aptivi.runtime.capabilities import (
-        TIER_LABELS,
-        get_tier,
-    )
-    tier = get_tier()
+    tier = report.tier
     console.print(
         f"[bold]Current tier: Tier {tier} — {TIER_LABELS[tier]}[/bold]",
     )

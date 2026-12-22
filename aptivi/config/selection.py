@@ -2,6 +2,7 @@ import os
 import shutil
 
 from aptivi.config.environ import load_env
+from aptivi.config.schemas import ConfigError
 
 AGENT_BACKENDS = ("claude", "codex")
 LLM_PROVIDERS = ("gemini", "openai", "local", "codex")
@@ -30,7 +31,10 @@ def get_agent_backend_name() -> str:
         .lower()
     )
 
-    if configured in AGENT_BACKENDS:
+    if "APTIVI_AGENT" in os.environ:
+        if configured not in AGENT_BACKENDS:
+            raise ConfigError("APTIVI_AGENT must be claude or codex")
+
         return configured
 
     if shutil.which("claude"):

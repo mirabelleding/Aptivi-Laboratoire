@@ -68,7 +68,8 @@ def add(conn, url, app=None, **fields):
             scores.insert()
             .values(
                 job_id=job_id,
-                fit_score=fields["fit_score"],
+                suitability_score=fields["fit_score"],
+                desirability_score=fields["fit_score"],
             ),
         )
 
@@ -98,7 +99,7 @@ def test_canonical_index_preserves_source_rows_and_scores(db):
             select(
                 queue.c.job_id,
                 queue.c.url,
-                queue.c.fit_score,
+                queue.c.suitability_score,
             ),
         ).all() == [(alias_id, ALIAS, 8)]
 

@@ -3,6 +3,7 @@ import logging
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from threading import Event
 from urllib.parse import quote_plus
 
 import yaml
@@ -10,7 +11,7 @@ from sqlalchemy import Connection
 
 from aptivi.config import loaders as config_loaders
 from aptivi.config.paths import CONFIG_DIR
-from aptivi.discovery.locations import remote_allowed
+from aptivi.discovery.locations import location_matches
 from aptivi.discovery.smartextract.cleaning import clean_page_html
 from aptivi.discovery.smartextract.extraction import (
     execute_api_response,
@@ -44,51 +45,6 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
         pass
 
 
-def _load_location_filter(search_cfg: dict | None = None):
-    """Load location accept/reject lists from search config."""
-
-    if search_cfg is None:
-        search_cfg = config_loaders.load_search_config()
-    accept = search_cfg.get("location_accept", [])
-    reject = search_cfg.get("location_reject_non_remote", [])
-
-    return accept, reject
-
-
-def _location_ok(
-    location: str | None,
-    accept: list[str],
-    reject: list[str],
-) -> bool:
-    """Check if a job location passes the user's location filter."""
-
-    if not location:
-        return True
-    loc = location.lower()
-
-    if any(
-        r in loc
-        for r in (
-            "remote",
-            "anywhere",
-            "work from home",
-            "wfh",
-            "distributed",
-        )
-    ):
-        return True
-
-    for r in reject:
-        if r.lower() in loc:
-            return False
-
-    for a in accept:
-        if a.lower() in loc:
-            return True
-
-    return False
-
-
 def load_sites() -> list[dict]:
     """Load scraping target sites from config/sites.yaml."""
     path = CONFIG_DIR / "sites.yaml"
@@ -117,6 +73,11 @@ def _store_jobs_filtered(
     filtered = 0
     search_cfg = config_loaders.load_search_config()
     exclude_titles = search_cfg.get("exclude_titles", [])
+    policy = {
+        **search_cfg,
+        "location_accept": accept_locs,
+        "location_reject_non_remote": reject_locs,
+    }
 
     for job in jobs:
         url = job.get("url")
@@ -125,18 +86,15 @@ def _store_jobs_filtered(
             job.get("title"),
             exclude_titles,
         ):
-             continue
+            continue
 
         if not url:
             continue
 
-        if not remote_allowed(
+        if not location_matches(
             job.get("location"),
-            search_cfg,
-        ) or not _location_ok(
-            job.get("location"),
-            accept_locs,
-            reject_locs,
+            policy,
+            require_location=False,
         ):
             filtered += 1
             continue
@@ -461,6 +419,7 @@ def _run_all(
     accept_locs: list[str],
     reject_locs: list[str],
     workers: int = 1,
+    stop_event: Event | None = None,
 ) -> dict:
     """Run smart extract on all targets.
 
@@ -502,6 +461,12 @@ def _run_all(
                     existing,
                 )
 
+        def run_if_active(name: str, url: str) -> dict | None:
+            if stop_event is not None and stop_event.is_set():
+                return None
+
+            return _run_one_site(name, url)
+
         if workers > 1 and len(targets) > 1:
             # Parallel mode
             with ThreadPoolExecutor(
@@ -512,7 +477,7 @@ def _run_all(
             ) as pool:
                 future_to_target = {
                     pool.submit(
-                        _run_one_site,
+                        run_if_active,
                         target["name"],
                         target["url"],
                     ): target
@@ -522,12 +487,19 @@ def _run_all(
                 for future in as_completed(future_to_target):
                     target = future_to_target[future]
                     r = future.result()
+
+                    if r is None:
+                        continue
+
                     results.append(r)
                     _process_result(r, target)
 
         else:
             # Sequential mode (default)
             for i, target in enumerate(targets):
+                if stop_event is not None and stop_event.is_set():
+                    break
+
                 label = target["name"]
 
                 if target.get("query"):
@@ -586,6 +558,7 @@ def _run_all(
 def run_smart_extract(
     sites: list[dict] | None = None,
     workers: int = 1,
+    stop_event: Event | None = None,
 ) -> dict:
     """Main entry point for AI-powered smart extraction.
 
@@ -600,7 +573,8 @@ def run_smart_extract(
         Dict with stats: total_new, total_existing, passed, total.
     """
     search_cfg = config_loaders.load_search_config()
-    accept_locs, reject_locs = _load_location_filter(search_cfg)
+    accept_locs = search_cfg.get("location_accept", [])
+    reject_locs = search_cfg.get("location_reject_non_remote", [])
 
     targets = build_scrape_targets(sites=sites, search_cfg=search_cfg)
 
@@ -641,4 +615,5 @@ def run_smart_extract(
         accept_locs,
         reject_locs,
         workers=workers,
+        stop_event=stop_event,
     )

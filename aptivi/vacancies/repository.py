@@ -5,6 +5,7 @@ from sqlalchemy.dialects.sqlite import insert
 
 from aptivi.vacancies.employers import employer_name
 from aptivi.vacancies.exclusions import EmployerExclusions
+from aptivi.vacancies.fit import fit_score_expression, scoring_weights, with_fit_score
 from aptivi.vacancies.queue import prepare_work_queue
 from aptivi.vacancies.schema import (
     applications,
@@ -53,7 +54,12 @@ def get_stats(
     min_score: int = 7,
 ) -> dict:
     """Return source counts and canonical queue statistics."""
-    queue = prepare_work_queue(conn)
+    from aptivi.config.loaders import load_search_config
+
+    search = load_search_config()
+    weights = scoring_weights(search)
+    queue = with_fit_score(prepare_work_queue(conn, search), weights)
+    fit_score = fit_score_expression(scores.c, weights)
     stats = {}
     stats["total"] = conn.scalar(
         select(
@@ -146,7 +152,7 @@ def get_stats(
         )
         .select_from(scores)
         .where(
-            scores.c.fit_score.is_not(None)
+            fit_score.is_not(None)
         ),
     )
 
@@ -163,7 +169,7 @@ def get_stats(
 
     dist_rows = conn.execute(
         select(
-            scores.c.fit_score,
+            fit_score,
             func.count(),
             func.count(applications.c.applied_at),
         )
@@ -173,11 +179,11 @@ def get_stats(
             applications.c.job_id == scores.c.job_id,
         )
         .where(
-            scores.c.fit_score.is_not(None)
+            fit_score.is_not(None)
         )
-        .group_by(scores.c.fit_score)
+        .group_by(fit_score)
         .order_by(
-            scores.c.fit_score.desc()
+            fit_score.desc()
         ),
     ).all()
 
@@ -298,7 +304,16 @@ def get_jobs_by_stage(
         if stage.startswith("pending_")
         else job_state
     )
+    derive_fit = stage not in {"pending_score", "pending_detail"}
+
+    if derive_fit:
+        table = with_fit_score(table)
+
     c = table.c
+    complete = and_(
+        c.suitability_score.is_not(None),
+        c.desirability_score.is_not(None),
+    )
     threshold = 7 if min_score is None else min_score
     conditions = {
         "discovered": true(),
@@ -306,11 +321,10 @@ def get_jobs_by_stage(
         "enriched": c.full_description.is_not(None),
         "pending_score": and_(
             c.full_description.is_not(None),
-            c.fit_score.is_(None),
+            ~complete,
         ),
-        "scored": c.fit_score.is_not(None),
+        "scored": complete,
         "pending_apply": and_(
-            c.fit_score >= threshold,
             c.applied_at.is_(None),
             c.apply_status.is_(None),
         ),
@@ -325,11 +339,17 @@ def get_jobs_by_stage(
                 true(),
             )
         )
-        .order_by(
+        .order_by(c.discovered_at.desc())
+    )
+
+    if derive_fit:
+        stmt = stmt.order_by(None).order_by(
             c.fit_score.desc().nulls_last(),
             c.discovered_at.desc(),
         )
-    )
+
+    if stage == "pending_apply":
+        stmt = stmt.where(c.fit_score >= threshold)
 
     if (
         min_score is not None

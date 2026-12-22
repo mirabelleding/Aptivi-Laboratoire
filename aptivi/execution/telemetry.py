@@ -265,8 +265,8 @@ def start_attempt(
             """
             INSERT INTO application_attempts (
                 run_id, worker_id, job_url, job_title, source,
-                ats, fit_score, started_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ats, started_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 run_id,
@@ -275,7 +275,6 @@ def start_attempt(
                 job.get("title"),
                 job.get("site"),
                 ats,
-                job.get("fit_score"),
                 _now(),
             ),
         )

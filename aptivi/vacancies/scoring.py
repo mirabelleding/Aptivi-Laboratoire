@@ -1,12 +1,13 @@
 import logging
-import math
 import time
 from datetime import datetime, timezone
+from threading import Event
 
-from sqlalchemy import Connection, func, select
+from sqlalchemy import Connection, select
 from sqlalchemy.dialects.sqlite import insert
 
 from aptivi.config.loaders import load_search_config
+from aptivi.config.schemas import ConfigError
 from aptivi.llm.factory import get_client
 from aptivi.runtime.resume import load_resume_text
 from aptivi.vacancies.database import pipeline_connection
@@ -20,37 +21,11 @@ log = logging.getLogger(__name__)
 
 # ── Scoring Prompt ────────────────────────────────────────────────────────
 def load_scoring_config() -> dict:
-    scoring = (load_search_config() or {}).get("scoring", {})
-    weights = scoring.get("weights", {})
-
-    suitability = weights.get("suitability", 1.0)
-    desirability = weights.get("desirability", 0.0)
-
-    if not all(
-        type(w) in (int, float) and math.isfinite(w) and 0 <= w <= 1
-        for w in (suitability, desirability)
-    ):
-        raise ValueError(
-            "Scoring weights must be numbers between 0 and 1.",
-        )
-
-    if not math.isclose(suitability + desirability, 1.0):
-        raise ValueError("Scoring weights must sum to 1.0.")
-
-    preferences = scoring.get("candidate_preferences", "")
-
-    if not isinstance(preferences, str):
-        raise ValueError("Candidate preferences must be a string.")
-
-    if desirability > 0 and not preferences.strip():
-        raise ValueError(
-            "Candidate preferences are required for weighted desirability scoring.",
-        )
-
     return {
-        "suitability": suitability,
-        "desirability": desirability,
-        "candidate_preferences": preferences,
+        "candidate_preferences": load_search_config().get("scoring", {}).get(
+            "candidate_preferences",
+            "",
+        ),
     }
 
 
@@ -129,7 +104,7 @@ KEYWORDS: [comma-separated ATS keywords supported by the candidate's experience]
 REASONING: [Explain both suitability and desirability in 2-4 sentences]
 """
 
-def _parse_score_response(response: str, scoring: dict) -> dict:
+def _parse_score_response(response: str) -> dict:
     fields = {}
 
     for line in response.splitlines():
@@ -147,14 +122,7 @@ def _parse_score_response(response: str, scoring: dict) -> dict:
     if not 0 <= desirability <= 10:
         raise ValueError("Desirability must be between 0 and 10.")
 
-    score = math.floor(
-        suitability * scoring["suitability"]
-        + desirability * scoring["desirability"]
-        + 0.5
-    )
-
     return {
-        "score": score,
         "suitability_score": suitability,
         "desirability_score": desirability,
         "keywords": fields["KEYWORDS"],
@@ -204,7 +172,10 @@ def score_job(
             temperature=0.2,
         )
 
-        return _parse_score_response(response, scoring)
+        return _parse_score_response(response)
+
+    except ConfigError:
+        raise
 
     except Exception as e:
         log.error(
@@ -237,6 +208,7 @@ def run_scoring(
     limit: int = 0,
     rescore: bool = False,
     attempted: set[str] | None = None,
+    stop_event: Event | None = None,
 ) -> dict:
     """Score jobs, committing successes individually and deferring failures.
 
@@ -276,7 +248,6 @@ def run_scoring(
                 "scored": 0,
                 "errors": 0,
                 "elapsed": 0.0,
-                "distribution": [],
             }
 
         log.info(
@@ -287,6 +258,9 @@ def run_scoring(
         scored = errors = 0
 
         for completed, row in enumerate(jobs, 1):
+            if stop_event is not None and stop_event.is_set():
+                break
+
             job = row
 
             with conn.begin():
@@ -304,7 +278,6 @@ def run_scoring(
                 continue
 
             values = {
-                "fit_score": result["score"],
                 "suitability_score": result["suitability_score"],
                 "desirability_score": result["desirability_score"],
                 "score_reasoning": (
@@ -332,10 +305,9 @@ def run_scoring(
 
             scored += 1
             log.info(
-                "[%d/%d] score=%s | suitability=%s | desirability=%s | %s",
+                "[%d/%d] suitability=%s | desirability=%s | %s",
                 completed,
                 len(jobs),
-                result["score"],
                 result["suitability_score"],
                 result["desirability_score"],
                 job.get("title", "?")[:60],
@@ -350,27 +322,8 @@ def run_scoring(
             scored / elapsed if elapsed > 0 else 0,
         )
 
-        c = scores.c
-        dist = conn.execute(
-            select(
-                c.fit_score,
-                func.count(),
-            )
-            .where(
-                c.fit_score.is_not(None)
-            )
-            .group_by(c.fit_score)
-            .order_by(
-                c.fit_score.desc(),
-            ),
-        ).all()
-
         return {
             "scored": scored,
             "errors": errors,
             "elapsed": elapsed,
-            "distribution": [
-                (row[0], row[1])
-                for row in dist
-            ],
         }

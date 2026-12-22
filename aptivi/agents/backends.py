@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from aptivi.config import environ as config_environment
 from aptivi.config import selection as config_selection
+from aptivi.config.schemas import ConfigError
 from aptivi.runtime import capabilities as runtime_capabilities
 
 
@@ -24,11 +25,13 @@ def get_agent_backend(
 
     configured_backend = config_selection.get_agent_backend_name()
     backend = (
-        preferred or configured_backend
-    ).strip().lower()
+        configured_backend
+        if preferred is None
+        else preferred.strip().lower()
+    )
 
     if backend not in config_selection.AGENT_BACKENDS:
-        backend = configured_backend
+        raise ConfigError("Agent backend must be claude or codex")
 
     if model is None and backend == configured_backend:
         model = os.environ.get("APTIVI_MODEL")

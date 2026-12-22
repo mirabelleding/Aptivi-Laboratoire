@@ -33,7 +33,8 @@ def test_pipeline_database_connection(tmp_path):
                 scores.insert()
                 .values(
                     job_id=job_id,
-                    fit_score=8,
+                    suitability_score=8,
+                    desirability_score=8,
                 ),
             )
         reflected = db.reflect("main.jobs")

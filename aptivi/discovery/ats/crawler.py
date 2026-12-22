@@ -5,6 +5,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from html import unescape
+from threading import Event
 from typing import Callable
 from urllib.parse import quote, urlsplit
 
@@ -312,6 +313,7 @@ def run_ats_crawl(
     employers: dict | None = None,
     workers: int = 1,
     search: dict | None = None,
+    stop_event: Event | None = None,
 ) -> dict:
     """Fetch complete boards, filter new jobs, and reconcile previously seen jobs."""
     search = config_loaders.load_search_config() if search is None else search
@@ -368,6 +370,12 @@ def run_ats_crawl(
         "attempted": len(employers),
         "failed": 0,
     }
+    def fetch_if_active(slug, meta):
+        if stop_event is not None and stop_event.is_set():
+            return None
+
+        return _fetch_snapshot(provider, fetch_board, slug, meta)
+
     with (
         pipeline_connection() as conn,
         ThreadPoolExecutor(
@@ -382,9 +390,7 @@ def run_ats_crawl(
     ):
         futures = [
             pool.submit(
-                _fetch_snapshot,
-                provider,
-                fetch_board,
+                fetch_if_active,
                 slug,
                 meta,
             )
@@ -392,7 +398,13 @@ def run_ats_crawl(
         ]
 
         for future in as_completed(futures):
-            board, company, rows, error = future.result()
+            snapshot = future.result()
+
+            if snapshot is None:
+                totals["attempted"] -= 1
+                continue
+
+            board, company, rows, error = snapshot
 
             if not error:
                 try:

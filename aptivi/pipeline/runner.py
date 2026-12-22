@@ -79,7 +79,7 @@ def _run_stage_streaming(
     and repeats until upstream is done and no pending work remains.
     """
     runner = _STAGE_RUNNERS[stage]
-    kwargs: dict = {}
+    kwargs: dict = {"stop_event": stop_event}
 
     if stage in ("discover", "enrich"):
         kwargs["workers"] = workers
@@ -93,7 +93,10 @@ def _run_stage_streaming(
         # Discover runs once (its sub-scrapers already do their full crawl)
         try:
             result = runner(**kwargs)
-            tracker.mark_done(stage, result)
+            tracker.mark_done(
+                stage,
+                {"status": "interrupted"} if stop_event.is_set() else result,
+            )
 
         except Exception as e:
             log.exception("Stage '%s' crashed", stage)
@@ -124,10 +127,18 @@ def _run_stage_streaming(
             and upstream
             and not tracker.is_done(upstream)
         ):
-            tracker.wait(
-                upstream,
-                timeout=_STREAM_POLL_INTERVAL,
-            )
+            wait_until = time.monotonic() + _STREAM_POLL_INTERVAL
+
+            while not stop_event.is_set() and not tracker.is_done(upstream):
+                remaining = wait_until - time.monotonic()
+
+                if remaining <= 0:
+                    break
+
+                tracker.wait(upstream, timeout=min(remaining, 0.2))
+
+        if stop_event.is_set():
+            break
 
         # Check completion before querying so we cannot miss a final batch
         # written immediately before the upstream stage marks itself done.
@@ -160,10 +171,16 @@ def _run_stage_streaming(
 
             return
 
+        if stop_event.is_set():
+            break
+
         if pending > 0:
             try:
                 result = runner(**kwargs)
                 passes += 1
+
+                if stop_event.is_set():
+                    break
 
                 if stage in ("score", "enrich"):
                     stage_errors += result.get("errors", 0)
@@ -209,7 +226,10 @@ def _run_stage_streaming(
     tracker.mark_done(
         stage,
         {
-            "status": "partial" if stage_errors else "ok",
+            "status": (
+                "interrupted" if stop_event.is_set()
+                else "partial" if stage_errors else "ok"
+            ),
             "passes": passes,
         },
     )
@@ -224,7 +244,7 @@ def _run_sequential(
     """Execute stages one at a time (original behaviour)."""
     results: list[dict] = []
     errors: dict[str, str] = {}
-    pipeline_start = time.time()
+    pipeline_start = time.monotonic()
 
     for name in ordered:
         meta = STAGE_META[name]
@@ -237,7 +257,7 @@ def _run_sequential(
             sep="\n",
         )
 
-        t0 = time.time()
+        t0 = time.monotonic()
         runner = _STAGE_RUNNERS[name]
 
         try:
@@ -254,7 +274,7 @@ def _run_sequential(
                 kwargs["sources"] = sources
 
             result = runner(**kwargs)
-            elapsed = time.time() - t0
+            elapsed = time.monotonic() - t0
             status = (
                 result.get("status", "ok")
                 if isinstance(result, dict)
@@ -262,7 +282,7 @@ def _run_sequential(
             )
 
         except Exception as e:
-            elapsed = time.time() - t0
+            elapsed = time.monotonic() - t0
             status = f"error: {e}"
             log.exception("Stage '%s' crashed", name)
             console.print(f"\n  [red]STAGE FAILED:[/red] {e}")
@@ -282,7 +302,7 @@ def _run_sequential(
             f"\n  Stage '{name}' completed in {elapsed:.1f}s — {status}",
         )
 
-    total_elapsed = time.time() - pipeline_start
+    total_elapsed = time.monotonic() - pipeline_start
 
     return {
         "stages": results,
@@ -300,10 +320,10 @@ def _run_streaming(
     """Execute stages concurrently with DB as conveyor belt."""
     tracker = _StageTracker()
     stop_event = threading.Event()
-    pipeline_start = time.time()
+    pipeline_start = time.monotonic()
 
     console.print(
-        f"\n  [bold cyan]STREAMING MODE[/bold cyan] — stages run concurrently",
+        "\n  [bold cyan]STREAMING MODE[/bold cyan] — stages run concurrently",
     )
     console.print(f"  Poll interval: {_STREAM_POLL_INTERVAL}s\n")
 
@@ -315,51 +335,78 @@ def _run_streaming(
                 {"status": "skipped"},
             )
 
-    # Launch each stage in its own thread
     threads: dict[str, threading.Thread] = {}
-    start_times: dict[str, float] = {}
+    finished = {name: threading.Event() for name in ordered}
+    durations: dict[str, float] = {}
 
-    for name in ordered:
-        start_times[name] = time.time()
-        t = threading.Thread(
-            target=_run_stage_streaming,
-            args=(
+    def run_stage(name: str) -> None:
+        started = time.monotonic()
+
+        try:
+            if stop_event.is_set():
+                tracker.mark_done(name, {"status": "interrupted"})
+                return
+
+            _run_stage_streaming(
                 name,
                 tracker,
                 stop_event,
-                (
-                    (discovery_workers or workers)
-                    if name == "discover"
-                    else workers
-                ),
+                (discovery_workers or workers) if name == "discover" else workers,
                 sources,
-            ),
-            name=f"stage-{name}",
-            daemon=True,
-        )
-        threads[name] = t
-        t.start()
-        console.print(f"  [dim]Started thread:[/dim] {name}")
+            )
 
-    # Wait for all threads to finish
+        except BaseException as exc:
+            log.exception("Stage '%s' terminated", name)
+            tracker.mark_done(
+                name,
+                {"status": f"error: {exc}"},
+            )
+
+        finally:
+            durations[name] = time.monotonic() - started
+            finished[name].set()
+
     try:
         for name in ordered:
-            threads[name].join()
-            elapsed = time.time() - start_times[name]
+            thread = threading.Thread(
+                target=run_stage,
+                args=(name,),
+                name=f"stage-{name}",
+            )
+            threads[name] = thread
+            thread.start()
+
+        # Wait on completion events rather than an interruptible join.
+        # Each duration is recorded by the worker, independently of wait order.
+        for name in ordered:
+            while not finished[name].wait(timeout=0.2):
+                pass
+
             console.print(
-                f"  [green]Completed:[/green] {name} ({elapsed:.1f}s)"
+                f"  Stage {name}: {durations[name]:.1f}s",
             )
 
     except KeyboardInterrupt:
         console.print(
-            "\n[yellow]Interrupted — stopping stages...[/yellow]",
+            "\n[yellow]Interrupted — waiting for active work to finish...[/yellow]",
         )
         stop_event.set()
 
-        for t in threads.values():
-            t.join(timeout=10)
+    finally:
+        for name, thread in threads.items():
+            if thread.ident is None:
+                continue
 
-    total_elapsed = time.time() - pipeline_start
+            while not finished[name].is_set():
+                try:
+                    finished[name].wait(timeout=0.2)
+
+                except KeyboardInterrupt:
+                    stop_event.set()
+
+            thread.join()
+
+    total_elapsed = time.monotonic() - pipeline_start
 
     # Build results from tracker
     all_results = tracker.get_results()
@@ -367,8 +414,8 @@ def _run_streaming(
     errors: dict[str, str] = {}
 
     for name in ordered:
-        r = all_results.get(name, {"status": "unknown"})
-        elapsed = time.time() - start_times.get(name, pipeline_start)
+        r = all_results.get(name, {"status": "interrupted"})
+        elapsed = durations.get(name, 0.0)
         status = r.get("status", "ok")
 
         results.append(
@@ -410,8 +457,6 @@ def run_pipeline(
     Returns:
         Dict with keys: stages (list of result dicts), errors (dict), elapsed (float).
     """
-    initialize_environment()
-
     # Resolve stages
     if stages is None:
         stages = ["all"]
@@ -425,9 +470,6 @@ def run_pipeline(
     if sources and "discover" not in ordered:
         raise ConfigError("--source requires the discover stage")
     search = load_search_config()
-
-    from aptivi.runtime.rate_limit import configure_discovery
-    configure_discovery(search)
 
     if discovery_workers is None:
         discovery_workers = min(
@@ -463,13 +505,6 @@ def run_pipeline(
             f"  Sources:    {', '.join(validate_sources(sources))}",
         )
 
-    # Pre-run stats
-    with pipeline_connection() as conn, conn.begin():
-        pre_stats = get_stats(conn)
-    console.print(
-        f"  DB:        {pre_stats['total']} jobs, {pre_stats['pending_detail']} pending enrichment",
-    )
-
     if dry_run:
         console.print(
             f"\n  [yellow]DRY RUN[/yellow] — would execute ({mode}):",
@@ -478,13 +513,25 @@ def run_pipeline(
         for name in ordered:
             meta = STAGE_META[name]
             console.print(f"    {name:<12s}  {meta['desc']}")
-        console.print(f"\n  No changes made.")
+        console.print("\n  No changes made.")
 
         return {
             "stages": [],
             "errors": {},
             "elapsed": 0.0,
         }
+
+    initialize_environment()
+    from aptivi.runtime.rate_limit import configure_discovery
+
+    configure_discovery(search)
+
+    # Pre-run stats
+    with pipeline_connection() as conn, conn.begin():
+        pre_stats = get_stats(conn)
+    console.print(
+        f"  DB:        {pre_stats['total']} jobs, {pre_stats['pending_detail']} pending enrichment",
+    )
 
     # Execute
     if stream:
@@ -514,11 +561,6 @@ def run_pipeline(
     }
 
     console.print(f"\n{'=' * 70}")
-    summary = Table(
-        title="Pipeline Summary",
-        show_header=True,
-        header_style="bold",
-    )
     summary = Table(
         Column("Stage", style="bold"),
         Column("Status"),

@@ -1,3 +1,5 @@
+from threading import Event
+
 from aptivi.discovery.ats.crawler import (
     fetch_json,
     normalized_job,
@@ -68,5 +70,12 @@ def fetch_board(slug: str, meta: dict) -> list[dict]:
 def run_ashby_discovery(
     employers: dict | None = None,
     workers: int = 1,
+    stop_event: Event | None = None,
 ) -> dict:
-    return run_ats_crawl("ashby", fetch_board, employers, workers)
+    return run_ats_crawl(
+        "ashby",
+        fetch_board,
+        employers,
+        workers,
+        stop_event=stop_event,
+    )

@@ -47,7 +47,7 @@ def test_job_state_projection(engine):
         ).mappings().one()
 
         assert row["job_id"] == job_id
-        assert row["fit_score"] is None
+        assert row["suitability_score"] is None
         assert row["apply_attempts"] == 0
         assert row["is_active"] == 1
 
@@ -61,7 +61,7 @@ def test_job_state_projection(engine):
 
         conn.execute(
             scores.insert()
-            .values(job_id=job_id, fit_score=8),
+            .values(job_id=job_id, suitability_score=8, desirability_score=8),
         )
         conn.execute(
             applications.insert()
@@ -77,7 +77,7 @@ def test_job_state_projection(engine):
         ).mappings().one()
 
         assert row["full_description"] == "Description"
-        assert row["fit_score"] == 8
+        assert row["suitability_score"] == 8
         assert row["apply_status"] == "failed"
         assert row["apply_attempts"] == 1
 
@@ -210,7 +210,8 @@ def test_canonical_aliases_and_deletion(engine):
             scores,
             {
                 "job_id": 1,
-                "fit_score": 7,
+                "suitability_score": 7,
+                "desirability_score": 7,
             },
         ),
         (

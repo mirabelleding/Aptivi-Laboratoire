@@ -182,15 +182,18 @@ def test_stage_selection_and_thresholds(database):
             [
                 {
                     "job_id": ids["ready"],
-                    "fit_score": 7,
+                    "suitability_score": 7,
+                    "desirability_score": 7,
                 },
                 {
                     "job_id": ids["applied"],
-                    "fit_score": 9,
+                    "suitability_score": 9,
+                    "desirability_score": 9,
                 },
                 {
                     "job_id": ids["failed"],
-                    "fit_score": 8,
+                    "suitability_score": 8,
+                    "desirability_score": 8,
                 },
             ],
         )
@@ -259,7 +262,7 @@ def test_stage_selection_and_thresholds(database):
 
         assert pending["job_id"] == ids["new"]
         assert pending["apply_attempts"] == 0
-        assert pending["fit_score"] is None
+        assert pending["suitability_score"] is None
         assert pending["full_description"] is None
 
 
@@ -282,7 +285,7 @@ def test_alias_policy_is_reversible_and_does_not_mutate_state(
 
             conn.execute(
                 scores.insert()
-                .values(job_id=job_id, fit_score=9),
+                .values(job_id=job_id, suitability_score=9, desirability_score=9),
             )
         queue = prepare_work_queue(conn)
 

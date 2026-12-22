@@ -44,7 +44,8 @@ dependencies = [
     "sqlalchemy>=2.0,<3",
     "AlchemyReflection>=0.2,<0.3",
     "mcp>=2.3,<3",
-    ]
+    "python-jobspy>=1.2,<2",
+]
 
 [project.optional-dependencies]
 gmail = [
@@ -60,9 +61,6 @@ dev = [
     "pytest>=7.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.1",
-]
-jobspy = [
-    "python-jobspy>=1.2,<2",
 ]
 
 [project.scripts]

@@ -194,20 +194,34 @@ def run_job(
             returncode == 0
             and not control.quota_exhausted.is_set()
             and watchdog.reason is None
+            and not control.was_interrupted(worker_id)
+            and not control.stop_event.is_set()
         )
 
         if returncode is not None:
             proc = None
 
-        if returncode and returncode < 0 and not control.quota_exhausted.is_set():
+        if (
+            (
+                (returncode is not None and returncode < 0)
+                or control.was_interrupted(worker_id)
+                or control.stop_event.is_set()
+            )
+            and not control.quota_exhausted.is_set()
+        ):
+            logger.warning(
+                "Agent interrupted; submission_uncertain=%s",
+                stream.submission_possible or prompt_dispatched,
+            )
             record_agent_reflection(
                 "",
-                "skipped",
+                "needs_review:interrupted",
                 dry_run=dry_run,
                 attempt_id=telemetry_attempt_id,
+                submission_possible=stream.submission_possible or prompt_dispatched,
             )
 
-            return "skipped", int(
+            return "needs_review:interrupted", int(
                 (time.monotonic() - start) * 1000,
             )
 
@@ -235,6 +249,11 @@ def run_job(
             profile,
             dry_run,
             dashboard,
+        )
+
+    except KeyboardInterrupt:
+        return "needs_review:interrupted", int(
+            (time.monotonic() - start) * 1000,
         )
 
     except Exception as e:
@@ -528,6 +547,17 @@ def _execution_error(
         )
 
         return result, duration_ms
+
+    if (
+        (control.stop_event.is_set() or control.was_interrupted(worker_id))
+        and not timeout_reason
+    ):
+        logger.warning(
+            "Agent interrupted; submission_uncertain=%s",
+            stream.submission_possible or prompt_dispatched,
+        )
+
+        return "needs_review:interrupted", duration_ms
 
     if timeout_reason or isinstance(
         e,

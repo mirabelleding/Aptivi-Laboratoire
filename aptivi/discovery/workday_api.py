@@ -2,57 +2,18 @@ import json
 import logging
 import urllib.request
 
+from aptivi.runtime.network import build_proxy_opener
 from aptivi.runtime.rate_limit import budget_for
 
 log = logging.getLogger(__name__)
 
 
-# -- Proxy -------------------------------------------------------------------
-
-_opener = None
-
-
-def setup_proxy(proxy_str: str | None) -> None:
-    """Configure a global urllib opener with proxy support."""
-    global _opener
-
-    if not proxy_str:
-        _opener = urllib.request.build_opener()
-
-        return
-
-    parts = proxy_str.split(":")
-
-    if len(parts) == 4:
-        host, port, user, passwd = parts
-        proxy_url = f"http://{user}:{passwd}@{host}:{port}"
-
-    elif len(parts) == 2:
-        proxy_url = f"http://{parts[0]}:{parts[1]}"
-
-    else:
-        log.warning(
-            "Proxy format not recognized: %s (expected host:port:user:pass or host:port)",
-            proxy_str,
-        )
-        _opener = urllib.request.build_opener()
-
-        return
-
-    proxy_handler = urllib.request.ProxyHandler({
-        "http": proxy_url,
-        "https": proxy_url,
-    })
-    _opener = urllib.request.build_opener(proxy_handler)
-    log.info("Proxy configured: %s:%s", parts[0], parts[1])
-
-
-def _urlopen(req, timeout=30):
+def _urlopen(req, timeout=30, *, opener=None):
     """Pace Workday across all employer tenants, respecting server cooldowns."""
-    opener = _opener.open if _opener else urllib.request.urlopen
+    open_request = (opener or build_proxy_opener(None)).open
 
     return budget_for("workday").call(
-        lambda: opener(req, timeout=timeout),
+        lambda: open_request(req, timeout=timeout),
     )
 
 
@@ -63,6 +24,8 @@ def workday_search(
     search_text: str,
     limit: int = 20,
     offset: int = 0,
+    *,
+    opener=None,
 ) -> dict:
     """Search jobs via Workday CXS API. Returns JSON with total + jobPostings."""
     url = f"{employer['base_url']}/wday/cxs/{employer['tenant']}/{employer['site_id']}/jobs"
@@ -81,13 +44,13 @@ def workday_search(
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
     )
 
-    with _urlopen(req, timeout=30) as resp:
+    with _urlopen(req, timeout=30, opener=opener) as resp:
         return json.loads(
             resp.read(),
         )
 
 
-def workday_detail(employer: dict, external_path: str) -> dict:
+def workday_detail(employer: dict, external_path: str, *, opener=None) -> dict:
     """Fetch full job detail via Workday CXS API."""
     url = f"{employer['base_url']}/wday/cxs/{employer['tenant']}/{employer['site_id']}{external_path}"
 
@@ -98,7 +61,7 @@ def workday_detail(employer: dict, external_path: str) -> dict:
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
     )
 
-    with _urlopen(req, timeout=30) as resp:
+    with _urlopen(req, timeout=30, opener=opener) as resp:
         return json.loads(
             resp.read(),
         )

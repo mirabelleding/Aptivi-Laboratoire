@@ -165,7 +165,8 @@ def test_snapshot_refresh_preserves_scored_description(
                 scores.insert()
                 .values(
                     job_id=job_id,
-                    fit_score=fit_score,
+                    suitability_score=fit_score,
+                    desirability_score=fit_score,
                 ),
             )
         old = conn.execute(
@@ -186,7 +187,7 @@ def test_snapshot_refresh_preserves_scored_description(
         ).mappings().one()
 
         assert row["job_id"] == job_id
-        assert row["fit_score"] == fit_score
+        assert row["suitability_score"] == fit_score
         assert row["full_description"] == (
             "changed" if fit_score is None else "first"
         )

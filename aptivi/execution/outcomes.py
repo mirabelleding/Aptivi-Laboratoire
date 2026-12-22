@@ -7,6 +7,7 @@ REVIEW_REASONS = {
     "missing_screening_answer",
     "consent_required",
     "submission_uncertain",
+    "interrupted",
     "timeout",
     "execution_timeout",
     "inactivity_timeout",

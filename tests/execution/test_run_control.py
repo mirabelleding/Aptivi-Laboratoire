@@ -137,3 +137,19 @@ def test_non_main_thread_does_not_install_handlers():
 
     with ThreadPoolExecutor(max_workers=1) as executor:
         assert executor.submit(worker).result()
+
+
+def test_interruption_state_is_scoped_to_registered_attempt(monkeypatch):
+    monkeypatch.setattr(control, "_kill_process_tree", lambda pid: None)
+    run = control.RunControl()
+    run.register(0, process(10))
+    run.interrupt_active()
+
+    assert run.was_interrupted(0)
+    assert not run.was_interrupted(1)
+    assert not run.stop_event.is_set()
+
+    run.unregister(0)
+    run.register(0, process(11))
+
+    assert not run.was_interrupted(0)

@@ -28,7 +28,7 @@ def test_enrichment_commit_preserves_application_state(seed_job, read_job):
     assert result["full_description"] == "New description"
     assert result["apply_status"] == "failed"
     assert result["apply_attempts"] == 2
-    assert result["fit_score"] == 8
+    assert result["suitability_score"] == 8
 
 
 def test_enrichment_rolls_back_employer_on_failed_write(

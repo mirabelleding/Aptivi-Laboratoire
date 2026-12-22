@@ -4,6 +4,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from html.parser import HTMLParser
+from threading import Event
 
 import yaml
 from sqlalchemy import Connection, case, func, select
@@ -12,8 +13,9 @@ from sqlalchemy.dialects.sqlite import insert
 from aptivi.config import loaders as config_loaders
 from aptivi.config.paths import CONFIG_DIR
 from aptivi.discovery import workday_cache
-from aptivi.discovery.locations import remote_allowed
-from aptivi.discovery.workday_api import setup_proxy, workday_detail, workday_search
+from aptivi.discovery.locations import location_matches
+from aptivi.discovery.workday_api import workday_detail, workday_search
+from aptivi.runtime.network import build_proxy_opener, parse_proxy
 from aptivi.runtime.rate_limit import budget_for
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.employers import employer_name
@@ -40,46 +42,6 @@ def load_employers() -> dict:
     )
 
     return data.get("employers", {})
-
-
-# -- Location filtering from search config -----------------------------------
-
-def _load_location_filter(search_cfg: dict | None = None):
-    """Load location accept/reject lists from search config."""
-
-    if search_cfg is None:
-        search_cfg = config_loaders.load_search_config()
-
-    accept = search_cfg.get("location_accept", [])
-    reject = search_cfg.get("location_reject_non_remote", [])
-
-    return accept, reject
-
-
-def _location_ok(
-    location: str | None,
-    accept: list[str],
-    reject: list[str],
-) -> bool:
-    """Check if a job location passes the user's location filter."""
-
-    if not location or not location.strip():
-        return False
-
-    loc = location.lower()
-
-    # if any(r in loc for r in ("remote", "anywhere", "work from home", "wfh", "distributed")):
-    #     return True
-
-    for r in reject:
-        if r.lower() in loc:
-            return False
-
-    for a in accept:
-        if a.lower() in loc:
-            return True
-
-    return False
 
 
 # -- HTML stripper -----------------------------------------------------------
@@ -152,6 +114,9 @@ def search_employer(
     accept_locs: list[str] | None = None,
     reject_locs: list[str] | None = None,
     outcome: dict | None = None,
+    search_cfg: dict | None = None,
+    opener=None,
+    stop_event: Event | None = None,
 ) -> list[dict]:
     """Search an employer, paginate through all results, optionally filter by location."""
     log.info("%s: searching \"%s\"...", employer["name"], search_text)
@@ -165,18 +130,34 @@ def search_employer(
     if outcome is None:
         outcome = {}
     outcome.update(pages=0, error=None)
-    exclude_titles = config_loaders.load_search_config().get(
-        "exclude_titles",
-        [],
+    search_cfg = (
+        config_loaders.load_search_config()
+        if search_cfg is None
+        else search_cfg
     )
+    policy = {
+        **search_cfg,
+        "location_accept": (
+            accept_locs
+            if accept_locs is not None
+            else search_cfg.get("location_accept", [])
+        ),
+        "location_reject_non_remote": (
+            reject_locs
+            if reject_locs is not None
+            else search_cfg.get("location_reject_non_remote", [])
+        ),
+    }
+    exclude_titles = search_cfg.get("exclude_titles", [])
 
-    while True:
+    while stop_event is None or not stop_event.is_set():
         try:
             data = workday_search(
                 employer,
                 search_text,
                 limit=page_size,
                 offset=offset,
+                **({"opener": opener} if opener is not None else {}),
             )
 
         except Exception as e:
@@ -209,13 +190,14 @@ def search_employer(
 
             loc = j.get("locationsText", "")
 
-            if (
-                location_filter
-                and accept_locs is not None
-                and reject_locs is not None
+            # Retain the listing-level prefilter to avoid additional detail
+            # requests; the detail response is checked again with richer metadata.
+            if location_filter and not location_matches(
+                loc,
+                policy,
+                require_location=True,
             ):
-                if not _location_ok(loc, accept_locs, reject_locs):
-                    continue
+                continue
 
             all_jobs.append({
                 "title": j.get("title", ""),
@@ -272,6 +254,8 @@ def _fetch_one_detail(
     job: dict,
     conn: Connection | None = None,
     cache_hours=24,
+    *,
+    opener=None,
 ) -> dict:
     """Fetch detail for a single job."""
 
@@ -288,7 +272,11 @@ def _fetch_one_detail(
                 )
 
         if detail is None:
-            detail = workday_detail(employer, job["external_path"])
+            detail = workday_detail(
+                employer,
+                job["external_path"],
+                **({"opener": opener} if opener is not None else {}),
+            )
 
             if (
                 not isinstance(
@@ -324,6 +312,9 @@ def fetch_details(
     jobs: list[dict],
     conn: Connection | None = None,
     cache_hours=24,
+    *,
+    opener=None,
+    stop_event: Event | None = None,
 ) -> list[dict]:
     """Fetch full description + apply URL for each job sequentially."""
     log.info(
@@ -337,7 +328,10 @@ def fetch_details(
     t0 = time.time()
 
     for job in jobs:
-        _fetch_one_detail(employer, job, conn, cache_hours)
+        if stop_event is not None and stop_event.is_set():
+            break
+
+        _fetch_one_detail(employer, job, conn, cache_hours, opener=opener)
         completed += 1
 
         if "detail_error" in job:
@@ -363,7 +357,7 @@ def fetch_details(
         len(jobs) / elapsed if elapsed > 0 else 0,
     )
 
-    return jobs
+    return jobs[:completed]
 
 
 # -- DB storage --------------------------------------------------------------
@@ -511,9 +505,17 @@ def _process_one(
     accept_locs: list[str],
     reject_locs: list[str],
     search_cfg: dict | None = None,
+    stop_event: Event | None = None,
 ) -> dict:
     """Search one employer, fetch details, store results."""
     emp = employers[employer_key]
+    search_cfg = config_loaders.load_search_config() if search_cfg is None else search_cfg
+    opener = build_proxy_opener(parse_proxy(search_cfg.get("proxy")))
+    policy = {
+        **search_cfg,
+        "location_accept": accept_locs,
+        "location_reject_non_remote": reject_locs,
+    }
     outcome = {}
 
     try:
@@ -525,6 +527,9 @@ def _process_one(
             accept_locs=accept_locs,
             reject_locs=reject_locs,
             outcome=outcome,
+            search_cfg=policy,
+            opener=opener,
+            stop_event=stop_event,
         )
 
     except Exception as e:
@@ -576,6 +581,8 @@ def _process_one(
                     "workday_detail_cache_hours",
                     24,
                 ),
+                opener=opener,
+                stop_event=stop_event,
             )
 
         except Exception as e:
@@ -594,14 +601,15 @@ def _process_one(
 
         jobs = [
             job for job in jobs
-            if remote_allowed(
+            if location_matches(
                 " | ".join(
-                    str(
-                        job.get(key) or "",
-                    )
+                    str(job[key])
                     for key in ("location", "remote_type")
+                    if job.get(key)
                 ),
-                search_cfg,
+                policy,
+                require_location=location_filter,
+                filter_physical=location_filter,
             )
         ]
         with conn.begin():
@@ -647,6 +655,7 @@ def scrape_employers(
     reject_locs: list[str] | None = None,
     workers: int = 1,
     search_cfg: dict | None = None,
+    stop_event: Event | None = None,
 ) -> dict:
     """Run full scrape: search -> filter -> detail -> store.
 
@@ -698,6 +707,7 @@ def scrape_employers(
                     accept_locs,
                     reject_locs,
                     search_cfg,
+                    stop_event,
                 ): key
                 for key in valid_keys
             }
@@ -734,6 +744,9 @@ def scrape_employers(
         completed = 0
 
         for key in valid_keys:
+            if stop_event is not None and stop_event.is_set():
+                break
+
             result = _process_one(
                 key,
                 employers,
@@ -742,6 +755,7 @@ def scrape_employers(
                 accept_locs,
                 reject_locs,
                 search_cfg,
+                stop_event,
             )
             completed += 1
             total_new += result["new"]
@@ -792,6 +806,7 @@ def scrape_employers(
 def run_workday_discovery(
     employers: dict | None = None,
     workers: int = 1,
+    stop_event: Event | None = None,
 ) -> dict:
     """Main entry point for Workday-based corporate job discovery.
 
@@ -824,7 +839,8 @@ def run_workday_discovery(
 
     search_cfg = config_loaders.load_search_config()
     queries_cfg = search_cfg.get("queries", [])
-    accept_locs, reject_locs = _load_location_filter(search_cfg)
+    accept_locs = search_cfg.get("location_accept", [])
+    reject_locs = search_cfg.get("location_reject_non_remote", [])
 
     # Default to tier 1-2 queries for workday scraping
     max_tier = search_cfg.get("workday_max_tier", 2)
@@ -848,11 +864,6 @@ def run_workday_discovery(
             "queries": 0,
         }
 
-    proxy = search_cfg.get("proxy")
-
-    if proxy:
-        setup_proxy(proxy)
-
     location_filter = search_cfg.get("workday_location_filter", True)
 
     log.info(
@@ -872,6 +883,9 @@ def run_workday_discovery(
     deferred_queries = 0
 
     for i, query in enumerate(queries, 1):
+        if stop_event is not None and stop_event.is_set():
+            break
+
         if budget_for("workday").deferred:
             deferred_queries = len(queries) - i + 1
             log.warning(
@@ -894,6 +908,7 @@ def run_workday_discovery(
             reject_locs=reject_locs,
             workers=workers,
             search_cfg=search_cfg,
+            stop_event=stop_event,
         )
         grand_new += result["new"]
         grand_existing += result["existing"]

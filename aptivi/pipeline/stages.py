@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+from threading import Event
 
 from rich.console import Console
 
@@ -23,7 +24,7 @@ STAGE_META: dict[str, dict] = {
     "enrich":   {
         "desc": "Detail enrichment (full descriptions + apply URLs)",
     },
-    "score":    {"desc": "LLM scoring (fit 1-10)"},
+    "score":    {"desc": "LLM suitability and desirability assessment"},
 }
 
 
@@ -37,6 +38,7 @@ _UPSTREAM: dict[str, str | None] = {
 def _run_discover(
     workers: int = 1,
     sources: list[str] | None = None,
+    stop_event: Event | None = None,
 ) -> dict:
     from importlib import import_module
 
@@ -58,6 +60,9 @@ def _run_discover(
     results = []
 
     for source in selected:
+        if stop_event is not None and stop_event.is_set():
+            break
+
         if (
             source in ("greenhouse", "lever", "ashby")
             and source not in search.get(
@@ -82,11 +87,12 @@ def _run_discover(
                 runners[source],
             )
 
-            result = (
-                runner()
-                if source == "jobspy"
-                else runner(workers=workers)
-            )
+            kwargs = {} if source == "jobspy" else {"workers": workers}
+
+            if stop_event is not None:
+                kwargs["stop_event"] = stop_event
+
+            result = runner(**kwargs)
 
             results.append(
                 DiscoveryResult.from_provider(
@@ -116,12 +122,17 @@ def _run_discover(
 def _run_enrich(
     workers: int = 1,
     attempted: set[str] | None = None,
+    stop_event: Event | None = None,
 ) -> dict:
     """Stage: Detail enrichment — scrape full descriptions and apply URLs."""
 
     try:
         from aptivi.enrichment.crawler import run_enrichment
-        result = run_enrichment(workers=workers, attempted=attempted)
+        result = run_enrichment(
+            workers=workers,
+            attempted=attempted,
+            **({"stop_event": stop_event} if stop_event is not None else {}),
+        )
         errors = result.get("error", 0) + result.get("deferred", 0)
 
         return {
@@ -136,12 +147,18 @@ def _run_enrich(
         return {"status": f"error: {e}"}
 
 
-def _run_score(attempted: set[str] | None = None) -> dict:
+def _run_score(
+    attempted: set[str] | None = None,
+    stop_event: Event | None = None,
+) -> dict:
     """Stage: LLM scoring — persist successful scores only."""
 
     try:
         from aptivi.vacancies.scoring import run_scoring
-        result = run_scoring(attempted=attempted)
+        result = run_scoring(
+            attempted=attempted,
+            **({"stop_event": stop_event} if stop_event is not None else {}),
+        )
 
         return {
             "status": "partial" if result["errors"] else "ok",

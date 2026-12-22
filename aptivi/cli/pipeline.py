@@ -62,7 +62,8 @@ def run(
     ),
 ) -> None:
     """Run pipeline stages: discover, enrich, score."""
-    load_env()
+    if not dry_run:
+        load_env()
 
     from aptivi.pipeline.runner import run_pipeline
 
@@ -103,7 +104,7 @@ def run(
     # Gate AI stages behind Tier 2
     llm_stages = {"score"}
 
-    if (
+    if not dry_run and (
         any(
             s in stage_list
             for s in llm_stages

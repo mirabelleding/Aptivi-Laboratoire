@@ -1,7 +1,13 @@
 import shutil
+import subprocess
+from dataclasses import dataclass
+
+from rich.console import Console
 
 from aptivi.config import environ as config_environment
 from aptivi.config import selection as config_selection
+from aptivi.config.schemas import ConfigError
+from aptivi.llm.providers import _detect_provider
 from aptivi.runtime import browser as runtime_browser
 
 TIER_LABELS = {
@@ -17,10 +23,34 @@ TIER_COMMANDS: dict[int, list[str]] = {
 }
 
 
-def codex_login_status() -> tuple[bool, str]:
-    """Check whether Codex is logged in."""
-    import subprocess
+@dataclass(frozen=True)
+class CapabilityCheck:
+    name: str
+    available: bool
+    detail: str
 
+
+@dataclass(frozen=True)
+class CapabilityReport:
+    preparation: CapabilityCheck
+    application: tuple[CapabilityCheck, ...]
+
+    @property
+    def tier(self) -> int:
+        if not self.preparation.available:
+            return 1
+
+        return (
+            3
+            if self.application and all(
+                check.available
+                for check in self.application
+            )
+            else 2
+        )
+
+
+def codex_login_status() -> tuple[bool, str]:
     codex_bin = shutil.which("codex")
 
     if not codex_bin:
@@ -32,138 +62,134 @@ def codex_login_status() -> tuple[bool, str]:
             check=False,
             capture_output=True,
             text=True,
+            timeout=10,
         )
 
-    except OSError as exc:
-        return False, str(exc)
+    except (OSError, subprocess.TimeoutExpired):
+        return False, "Could not verify Codex login"
 
     output = (proc.stdout or proc.stderr or "").strip()
-    ok = proc.returncode == 0 and bool(output)
 
-    return ok, output or f"exit code {proc.returncode}"
+    return proc.returncode == 0 and bool(output), output or f"exit code {proc.returncode}"
+
+
+def assess_capabilities(
+    backend: str | None = None,
+    *,
+    application: bool = True,
+    preparation: bool = True,
+) -> CapabilityReport:
+    """Check local prerequisites without sending an inference request."""
+    config_environment.load_env()
+    login = None
+
+    preparation_check = CapabilityCheck("LLM provider", False, "Not checked")
+
+    if preparation:
+        try:
+            provider, _, model, _ = _detect_provider()
+
+        except (ConfigError, RuntimeError) as exc:
+            preparation_check = CapabilityCheck("LLM provider", False, str(exc))
+
+        else:
+            if provider == "codex":
+                login = codex_login_status()
+                preparation_check = CapabilityCheck(
+                    "LLM provider",
+                    login[0],
+                    f"Codex ({model}): {login[1]}",
+                )
+
+            else:
+                preparation_check = CapabilityCheck(
+                    "LLM provider",
+                    True,
+                    f"{provider} ({model}); configuration present, not remotely verified",
+                )
+
+    if not application:
+        return CapabilityReport(preparation_check, ())
+
+    checks = []
+
+    try:
+        selected = config_selection.get_agent_backend_name() if backend is None else backend
+
+        if selected not in config_selection.AGENT_BACKENDS:
+            raise ConfigError("Agent backend must be claude or codex")
+
+    except ConfigError as exc:
+        checks.append(CapabilityCheck("Agent backend", False, str(exc)))
+
+    else:
+        binary = shutil.which(selected)
+        checks.append(
+            CapabilityCheck(
+                "Agent backend",
+                binary is not None,
+                binary or f"{selected} CLI not found",
+            ),
+        )
+
+        if selected == "codex" and binary:
+            if login is None:
+                login = codex_login_status()
+
+            checks.append(CapabilityCheck("Codex login", *login))
+
+    try:
+        chrome_path = runtime_browser.get_chrome_path()
+
+    except FileNotFoundError as exc:
+        chrome_path = None
+        chrome_error = str(exc)
+
+    npx = shutil.which("npx")
+    checks.extend(
+        (
+            CapabilityCheck(
+                "Chrome/Chromium",
+                chrome_path is not None,
+                chrome_path or chrome_error,
+            ),
+            CapabilityCheck(
+                "Node.js (npx)",
+                npx is not None,
+                npx or "Install Node.js with npx",
+            ),
+        ),
+    )
+
+    return CapabilityReport(preparation_check, tuple(checks))
 
 
 def get_tier() -> int:
-    """
-    Detect the current tier based on available dependencies.
-
-    Tier 1 (Discovery):            Python + pip
-    Tier 2 (AI Scoring): + LLM provider
-    Tier 3 (Full Auto-Apply):       + Claude Code CLI or Codex + Chrome
-    """
-    config_environment.load_env()
-
-    provider = config_selection.get_llm_provider()
-
-    if provider == "codex":
-        has_llm, _ = codex_login_status()
-
-    elif provider in ("gemini", "openai", "local"):
-        has_llm = True
-
-    else:
-        has_llm = False
-
-    if not has_llm:
-        return 1
-
-    backend = config_selection.get_agent_backend_name()
-
-    has_claude = shutil.which("claude") is not None
-    has_codex = shutil.which("codex") is not None
-
-    try:
-        runtime_browser.get_chrome_path()
-        has_chrome = True
-
-    except FileNotFoundError:
-        has_chrome = False
-
-    if backend == "claude":
-        has_agent = has_claude
-
-    elif backend == "codex":
-        has_agent, _ = codex_login_status()
-        has_agent = has_agent and has_codex
-
-    else:
-        has_agent = has_claude or has_codex
-
-    if has_agent and has_chrome:
-        return 3
-
-    return 2
+    return assess_capabilities().tier
 
 
-def check_tier(required: int, feature: str) -> None:
-    """
-    Raise SystemExit with a clear message if the current tier is too low.
-
-    Args:
-        required: Minimum tier needed (1, 2, or 3).
-        feature: Human-readable description of the feature being gated.
-    """
-    current = get_tier()
-
-    if current >= required:
-        return
-
-    from rich.console import Console
-    _console = Console(stderr=True)
-
-    missing: list[str] = []
-
-    if required >= 2:
-        provider = config_selection.get_llm_provider()
-
-        if provider == "codex":
-            logged_in, detail = codex_login_status()
-
-            if not logged_in:
-                missing.append(
-                    f"Codex login — run [bold]codex login[/bold] ({detail})",
-                )
-
-        elif provider not in ("gemini", "openai", "local"):
-            missing.append(
-                'LLM provider — run [bold]aptivi init[/bold] to configure Gemini, '
-                'OpenAI, local, or Codex',
-            )
-
-    if required >= 3:
-        backend = config_selection.get_agent_backend_name()
-
-        if backend == "codex":
-            logged_in, detail = codex_login_status()
-
-            if not logged_in:
-                missing.append(
-                    "Codex login — run [bold]codex login[/bold]",
-                )
-
-        else:
-            if not shutil.which("claude"):
-                missing.append(
-                    "Claude Code CLI — install from [bold]https://claude.ai/code[/bold]",
-                )
-
-        try:
-            runtime_browser.get_chrome_path()
-
-        except FileNotFoundError:
-            missing.append(
-                "Chrome/Chromium — install or set CHROME_PATH",
-            )
-
-    _console.print(
-        f"\n[red]'{feature}' requires {TIER_LABELS.get(required, f'Tier {required}')} (Tier {required}).[/red]\n"
-        f"Current tier: {TIER_LABELS.get(current, f'Tier {current}')} (Tier {current})."
+def check_tier(required: int, feature: str, *, backend: str | None = None) -> None:
+    report = assess_capabilities(
+        backend,
+        application=required >= 3,
+        preparation=required == 2,
     )
 
-    if missing:
-        _console.print("\n[yellow]Missing:[/yellow]")
+    # An existing scored queue does not require a preparation provider to apply.
+    checks = (
+        report.application
+        if required >= 3
+        else (report.preparation,) if required >= 2 else ()
+    )
+    missing = [check for check in checks if not check.available]
 
-        for m in missing:
-            _console.print(f"  - {m}")
-    _console.print()
+    if not missing:
+        return
+
+    console = Console(stderr=True)
+    console.print(f"[red]{feature} requires:[/red]")
+
+    for check in missing:
+        console.print(f"  {check.name}: {check.detail}", markup=False)
+
     raise SystemExit(1)

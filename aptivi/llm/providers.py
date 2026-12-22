@@ -1,5 +1,8 @@
 import os
 import shutil
+from urllib.parse import urlsplit
+
+from aptivi.config.schemas import ConfigError
 
 
 def _detect_provider() -> tuple[str, str, str, str]:
@@ -19,7 +22,7 @@ def _detect_provider() -> tuple[str, str, str, str]:
         codex_bin = shutil.which("codex")
 
         if not codex_bin:
-            raise RuntimeError(
+            raise ConfigError(
                 "LLM_PROVIDER=codex is set, but the Codex CLI was not found on PATH."
             )
 
@@ -32,7 +35,7 @@ def _detect_provider() -> tuple[str, str, str, str]:
 
     if provider == "gemini":
         if not gemini_key:
-            raise RuntimeError(
+            raise ConfigError(
                 "LLM_PROVIDER=gemini is set, but GEMINI_API_KEY is missing.",
             )
 
@@ -45,7 +48,7 @@ def _detect_provider() -> tuple[str, str, str, str]:
 
     if provider == "openai":
         if not openai_key:
-            raise RuntimeError(
+            raise ConfigError(
                 "LLM_PROVIDER=openai is set, but OPENAI_API_KEY is missing.",
             )
 
@@ -58,9 +61,23 @@ def _detect_provider() -> tuple[str, str, str, str]:
 
     if provider == "local":
         if not local_url:
-            raise RuntimeError(
+            raise ConfigError(
                 "LLM_PROVIDER=local is set, but LLM_URL is missing.",
             )
+
+        try:
+            address = urlsplit(local_url)
+            valid = (
+                address.scheme in {"http", "https"}
+                and bool(address.hostname)
+                and (address.port is None or 1 <= address.port <= 65535)
+            )
+
+        except ValueError:
+            valid = False
+
+        if not valid:
+            raise ConfigError("LLM_URL must be a valid HTTP or HTTPS URL.")
 
         return (
             "local",
@@ -69,7 +86,7 @@ def _detect_provider() -> tuple[str, str, str, str]:
             os.environ.get("LLM_API_KEY", ""),
         )
 
-    raise RuntimeError(
+    raise ConfigError(
         "No LLM provider configured. "
         "Set LLM_PROVIDER=codex or provide GEMINI_API_KEY, OPENAI_API_KEY, or LLM_URL."
     )
@@ -78,7 +95,10 @@ def _detect_provider() -> tuple[str, str, str, str]:
 def provider_name() -> str:
     configured = os.environ.get("LLM_PROVIDER", "").strip().lower()
 
-    if configured in {"gemini", "openai", "local", "codex"}:
+    if "LLM_PROVIDER" in os.environ:
+        if configured not in {"gemini", "openai", "local", "codex"}:
+            raise ConfigError("LLM_PROVIDER must be gemini, openai, local, or codex")
+
         return configured
 
     if (

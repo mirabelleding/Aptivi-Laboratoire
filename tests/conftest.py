@@ -71,7 +71,8 @@ def seed_job(pipeline_db):
                     scores.insert()
                     .values(
                         job_id=job_id,
-                        fit_score=score,
+                        suitability_score=score,
+                        desirability_score=score,
                     ),
                 )
 

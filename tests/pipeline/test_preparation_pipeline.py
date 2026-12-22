@@ -137,7 +137,8 @@ def test_url_resolution_keeps_job_id(database, monkeypatch):
                 scores.insert()
                 .values(
                     job_id=job_id,
-                    fit_score=8,
+                    suitability_score=8,
+                    desirability_score=8,
                 ),
             )
         result = resolution.resolve_all_urls(conn)
@@ -149,7 +150,7 @@ def test_url_resolution_keeps_job_id(database, monkeypatch):
         assert row["job_id"] == job_id
         assert row["url"] == "https://example.org/job"
         assert row["application_url"] == "https://example.org/apply"
-        assert row["fit_score"] == 8
+        assert row["suitability_score"] == 8
 
 
 @pytest.mark.parametrize("stream", [False, True])
@@ -174,7 +175,7 @@ def test_preparation_pipeline(database, monkeypatch, stream):
 
     url = "https://boards.greenhouse.io/acme/jobs/123"
 
-    def discover(workers):
+    def discover(workers, stop_event=None):
         return run_ats_crawl(
             "greenhouse",
             lambda *args: [
@@ -231,7 +232,6 @@ def test_preparation_pipeline(database, monkeypatch, stream):
             conn.exec_driver_sql("BEGIN IMMEDIATE")
 
         return {
-            "score": 8,
             "suitability_score": 8,
             "desirability_score": 5,
             "keywords": "Python",
@@ -254,7 +254,7 @@ def test_preparation_pipeline(database, monkeypatch, stream):
 
         assert row["url"] == url
         assert row["full_description"] == "Description"
-        assert row["fit_score"] == 8
+        assert row["suitability_score"] == 8
         assert row["apply_attempts"] == 0
 
     # A failed rescore must leave the stored assessment unchanged.
@@ -263,5 +263,5 @@ def test_preparation_pipeline(database, monkeypatch, stream):
 
     with pipeline_connection(database) as conn:
         assert conn.scalar(
-            select(scores.c.fit_score),
+            select(scores.c.suitability_score),
         ) == 8

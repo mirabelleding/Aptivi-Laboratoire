@@ -11,6 +11,21 @@ Aptivi separates vacancy discovery and application preparation from autonomous a
 
 Discovery, enrichment, and scoring can be executed independently or combined into an integrated preparation workflow. Application execution is a separate command. Document generation is outside the pipeline's scope.
 
+### Execution modes
+
+`aptivi run --dry-run` validates the search configuration and previews the
+selected stages without initializing runtime directories, opening or migrating
+the database, refreshing canonical indexes, probing providers, or starting
+workers. It is distinct from an application dry run, which operates a browser
+without intended final submission.
+
+Streaming stages record their own monotonic execution durations. Interruption
+signals all active stages to stop acquiring further work, then waits for their
+workers to finish and release resources. An already-running provider, browser,
+or inference operation may finish before cancellation takes effect; committed
+results remain available. Interrupted stages are reported as interrupted rather
+than successful.
+
 ### Pipeline persistence
 
 The pipeline uses SQLAlchemy Core against `db/pipeline.db`. Source records,
@@ -60,9 +75,23 @@ Enriched descriptions provide the contextual information required for compatibil
 
 Evaluates vacancies against the applicant's résumé, professional experience, skills, and configured preferences using the selected LLM provider.
 
-The model evaluates candidate suitability (1–10) and position desirability (0–10) independently. The aggregate fit score is computed programmatically as the weighted sum of these two values. Weights are configured in `searches.yaml` and must sum to one. A nonzero desirability weight requires candidate preferences.
+The model evaluates candidate suitability (1–10) and position desirability
+(0–10) independently. Only the component assessments and their supporting
+reasoning are persisted. Application selection and status reporting derive
+the fit score from the current weights:
 
-The minimum score threshold determines eligibility for subsequent processing. Failed LLM invocations remain retryable rather than being interpreted as low-fit evaluations.
+$$
+s_{\mathrm{fit}} = \left\lfloor
+w_s s_{\mathrm{suitability}} + w_d s_{\mathrm{desirability}} + 0.5
+\right\rfloor, \qquad w_s + w_d = 1.
+$$
+
+Both component assessments must be present. Changing the weights in
+`searches.yaml` changes selection and score distributions immediately without
+another LLM invocation. Weights and candidate preferences are validated
+when the YAML configuration is loaded.
+
+The minimum fit score threshold determines application eligibility. Failed LLM invocations remain retryable rather than being interpreted as low-fit evaluations.
 
 ### 4. Apply
 

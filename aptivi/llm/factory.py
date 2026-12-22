@@ -8,14 +8,17 @@ log = logging.getLogger(__name__)
 
 
 _instance: LLMClient | CodexLLMClient | None = None
+_configuration: tuple[str, str, str, str] | None = None
 
 
 def get_client() -> LLMClient | CodexLLMClient:
     """Return (or create) the module-level LLMClient singleton."""
-    global _instance
+    global _instance, _configuration
 
-    if _instance is None:
-        provider, base_url, model, api_key = _detect_provider()
+    configuration = _detect_provider()
+
+    if _instance is None or configuration != _configuration:
+        provider, base_url, model, api_key = configuration
         log.info("LLM provider: %s  model: %s", provider, model)
 
         if provider == "codex":
@@ -23,5 +26,7 @@ def get_client() -> LLMClient | CodexLLMClient:
 
         else:
             _instance = LLMClient(base_url, model, api_key)
+
+        _configuration = configuration
 
     return _instance

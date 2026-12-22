@@ -64,7 +64,7 @@ locations:
 # Exclude explicitly fully remote vacancies across discovery providers when false.
 include_remote: true
 
-# Discovery location filters (case-insensitive substring matching)
+# Discovery location filters (case-insensitive literal matching)
 location_accept:
   - "San Francisco"
   - "Bay Area"

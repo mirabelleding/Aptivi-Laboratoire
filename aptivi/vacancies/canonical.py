@@ -178,7 +178,8 @@ def _representative_rank(row):
             )
         ),
         -int(
-            row.get("fit_score") is not None
+            row.get("suitability_score") is not None
+            and row.get("desirability_score") is not None
         ),
         -int(
             bool(

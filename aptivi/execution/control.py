@@ -33,6 +33,8 @@ class RunControl:
         init=False,
         repr=False,
     )
+    _interrupted: set[int] = field(default_factory=set, init=False, repr=False)
+
     # The main thread may receive a signal while it is inside a control method.
     _lock: threading.RLock = field(
         default_factory=threading.RLock,
@@ -49,6 +51,7 @@ class RunControl:
             if self.stop_event.is_set():
                 return False
 
+            self._interrupted.discard(worker_id)
             self._processes[worker_id] = process
 
             return True
@@ -56,6 +59,11 @@ class RunControl:
     def unregister(self, worker_id: int) -> None:
         with self._lock:
             self._processes.pop(worker_id, None)
+            self._interrupted.discard(worker_id)
+
+    def was_interrupted(self, worker_id: int) -> bool:
+        with self._lock:
+            return worker_id in self._interrupted
 
     @staticmethod
     def _terminate(processes: tuple[Popen, ...]) -> None:
@@ -66,6 +74,7 @@ class RunControl:
     def interrupt_active(self) -> None:
         """Interrupt current agent processes without stopping the queue."""
         with self._lock:
+            self._interrupted.update(self._processes)
             processes = tuple(self._processes.values())
 
         self._terminate(processes)
@@ -74,6 +83,7 @@ class RunControl:
         """Stop further acquisition and interrupt registered agent processes."""
         with self._lock:
             self.stop_event.set()
+            self._interrupted.update(self._processes)
             processes = tuple(self._processes.values())
 
         self._terminate(processes)

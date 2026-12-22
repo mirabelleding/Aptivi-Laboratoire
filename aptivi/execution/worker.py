@@ -203,7 +203,7 @@ def worker_loop(
                 break
 
             if result == "skipped":
-                release_lock(job["url"])
+                release_quota_job(job)
                 dashboard.add_event(
                     f"[W{worker_id}] Skipped: {job['title'][:30]}",
                 )
@@ -267,16 +267,17 @@ def worker_loop(
             )
 
         except KeyboardInterrupt:
-            release_lock(job["url"])
-
-            if control.stop_event.is_set():
-                break
-            dashboard.add_event(
-                f"[W{worker_id}] Job skipped (Ctrl+C)",
+            result = "needs_review:interrupted"
+            mark_result(job["url"], "needs_review", "interrupted")
+            dashboard.record_application_result(
+                worker_id,
+                job["url"],
+                status="needs_review",
             )
-            continue
+            control.request_stop()
+            break
 
-        except ChromeStartupError as e:
+        except ChromeStartupError:
             result = "failed:browser_startup_error"
 
             if control.quota_exhausted.is_set():

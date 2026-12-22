@@ -1,5 +1,6 @@
 import json
 from contextlib import contextmanager
+from types import SimpleNamespace
 
 from aptivi.discovery import workday_api
 
@@ -32,12 +33,17 @@ def test_workday_transport_uses_shared_budget(monkeypatch):
 
         yield Response()
 
-    monkeypatch.setattr(workday_api, "_opener", None)
     monkeypatch.setattr(workday_api, "budget_for", budget_for)
-    monkeypatch.setattr(workday_api.urllib.request, "urlopen", opener)
+    transport = SimpleNamespace(open=opener)
 
-    workday_api.workday_search(employer, "engineer", limit=10, offset=20)
-    workday_api.workday_detail(employer, "/job/123")
+    workday_api.workday_search(
+        employer,
+        "engineer",
+        limit=10,
+        offset=20,
+        opener=transport,
+    )
+    workday_api.workday_detail(employer, "/job/123", opener=transport)
 
     assert budgets == ["workday", "workday"]
     search, detail = requests

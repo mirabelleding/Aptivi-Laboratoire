@@ -17,7 +17,7 @@ aptivi doctor --check-boards    # Check public ATS employer boards
 ```bash
 aptivi run                         # Execute all preparation stages
 aptivi run discover enrich score   # Execute selected stages
-aptivi run --dry-run               # Preview stages without execution
+aptivi run --dry-run               # Preview stages without database or provider access
 ```
 
 Available stages: `discover`, `enrich`, `score`.

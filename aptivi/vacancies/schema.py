@@ -9,6 +9,7 @@ from sqlalchemy import (
     Table,
     Text,
     func,
+    inspect,
     select,
 )
 from sqlalchemy.dialects.sqlite import insert
@@ -73,7 +74,6 @@ scores = Table(
         ForeignKey("jobs.job_id", ondelete="CASCADE"),
         primary_key=True,
     ),
-    Column("fit_score", Integer),
     Column("suitability_score", Integer),
     Column("desirability_score", Integer),
     Column("score_reasoning", Text),
@@ -204,6 +204,33 @@ job_state = (
 def initialize_schema(conn: Connection) -> None:
     """Initialize a fresh pipeline schema within a caller-owned transaction."""
     metadata.create_all(conn)
+
+    # Preserve existing component assessments. Legacy aggregate-only scores
+    # cannot be decomposed without a user decision.
+    column_names = {
+        column["name"]
+        for column in inspect(conn).get_columns("scores")
+    }
+
+    if "fit_score" in column_names:
+        incomplete = conn.exec_driver_sql(
+            """
+            SELECT COUNT(*) FROM scores
+            WHERE fit_score IS NOT NULL
+              AND (suitability_score IS NULL OR desirability_score IS NULL)
+            """,
+        ).scalar_one()
+
+        if incomplete:
+            raise RuntimeError(
+                "Legacy aggregate-only scores must be backfilled or cleared "
+                "before migrating the scores table; see Configuration.md.",
+            )
+
+        conn.exec_driver_sql("DROP TRIGGER IF EXISTS canonical_dirty_scores_update")
+        conn.exec_driver_sql("ALTER TABLE scores DROP COLUMN fit_score")
+        conn.exec_driver_sql("UPDATE canonical_sync SET dirty=1 WHERE id=1")
+
     conn.execute(
         insert(canonical_sync)
         .values(
@@ -224,7 +251,7 @@ def initialize_schema(conn: Connection) -> None:
             "discovered_at",
         ),
         (enrichment, "application_url, full_description"),
-        (scores, "fit_score"),
+        (scores, "suitability_score, desirability_score"),
         (
             applications,
             "apply_status, applied_at, apply_attempts, apply_error",

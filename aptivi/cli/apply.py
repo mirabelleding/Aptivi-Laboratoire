@@ -8,12 +8,12 @@ from rich import get_console
 from rich.logging import RichHandler
 
 from aptivi.agents.backends import (
-    codex_login_status,
     get_agent_backend,
 )
 from aptivi.config.environ import (
     initialize_environment,
 )
+from aptivi.config.schemas import ConfigError
 
 console = get_console()
 
@@ -150,15 +150,20 @@ def apply(
 
     import os
 
-    backend = get_agent_backend(
-        preferred=agent if agent != "auto" else None,
-        model=model,
-    )
+    try:
+        backend = get_agent_backend(
+            preferred=agent if agent != "auto" else None,
+            model=model,
+        )
+
+    except ConfigError as exc:
+        console.print(str(exc), style="red", markup=False)
+        raise typer.Exit(code=1) from None
 
     os.environ["APTIVI_AGENT"] = backend.name
 
     # Check 1: Tier 3 required (agent CLI + Chrome)
-    check_tier(3, "auto-apply")
+    check_tier(3, "auto-apply", backend=backend.name)
 
     # Check 2: Profile exists
     if not _profile_path.exists():
@@ -172,7 +177,6 @@ def apply(
         load_profile,
         load_search_config,
     )
-    from aptivi.config.schemas import ConfigError
 
     try:
         profile = load_profile()
@@ -255,14 +259,6 @@ def apply(
         return
 
     from aptivi.execution.runner import main as apply_main
-
-    if backend.name == "codex":
-        authenticated, login_detail = codex_login_status()
-
-        if not authenticated:
-            console.print(
-                f"[yellow]Codex login status:[/yellow] {login_detail}",
-            )
 
     console.print(
         "\n[bold blue]Launching Auto-Apply[/bold blue]",

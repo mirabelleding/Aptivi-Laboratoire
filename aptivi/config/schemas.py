@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+import math
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -10,6 +11,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from aptivi.runtime.network import parse_proxy
 
 DISCOVERY_SOURCES = (
     "jobspy",
@@ -71,22 +74,37 @@ class SearchDefaults(_Model):
 
 
 class ScoreWeights(_Model):
-    suitability: Annotated[float, Field(ge=0, le=1)] = 0.5
-    desirability: Annotated[float, Field(ge=0, le=1)] = 0.5
+    suitability: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+    desirability: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 
     @model_validator(mode="after")
-    def nonzero(self):
-        if self.suitability + self.desirability <= 0:
-            raise ValueError(
-                "at least one scoring weight must be positive",
-            )
+    def validate_weight_sum(self) -> Self:
+        if not math.isclose(self.suitability + self.desirability, 1.0):
+            raise ValueError("Scoring weights must sum to 1.0.")
 
         return self
 
 
 class Scoring(_Model):
-    weights: ScoreWeights = Field(default_factory=ScoreWeights)
+    weights: ScoreWeights = Field(
+        default_factory=lambda: ScoreWeights(
+            suitability=1.0,
+            desirability=0.0,
+        ),
+    )
     candidate_preferences: str = ""
+
+    @model_validator(mode="after")
+    def validate_preferences(self) -> Self:
+        if (
+            self.weights.desirability > 0
+            and not self.candidate_preferences.strip()
+        ):
+            raise ValueError(
+                "Candidate preferences are required for weighted desirability scoring.",
+            )
+
+        return self
 
 
 class ApplicationLocation(_Model):
@@ -143,6 +161,13 @@ class SearchConfig(_Model):
     )
     glassdoor_location_map: dict[str, str] = Field(default_factory=dict)
     proxy: str | None = None
+
+    @field_validator("proxy")
+    @classmethod
+    def validate_proxy(cls, value: str | None) -> str | None:
+        parse_proxy(value)
+
+        return value
 
     @field_validator("sites")
     @classmethod

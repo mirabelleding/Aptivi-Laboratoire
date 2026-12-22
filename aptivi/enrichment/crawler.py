@@ -2,6 +2,7 @@ import logging
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from threading import Event
 from urllib.parse import urljoin
 
 from playwright.sync_api import sync_playwright
@@ -19,6 +20,7 @@ from aptivi.enrichment.resolution import (
     resolve_all_urls,
     resolve_wttj_urls,
 )
+from aptivi.runtime.network import parse_proxy
 from aptivi.runtime.rate_limit import RateLimited, browser_budget
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.employers import structured_employer
@@ -27,18 +29,6 @@ from aptivi.vacancies.schema import jobs as jobs_table
 
 log = logging.getLogger(__name__)
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-
-
-_PROXY_CONFIG: dict | None = None
-
-
-def set_proxy(proxy_str: str | None):
-    """Set proxy config from an external caller."""
-    global _PROXY_CONFIG
-
-    if proxy_str:
-        from aptivi.runtime.network import parse_proxy
-        _PROXY_CONFIG = parse_proxy(proxy_str)
 
 
 SITE_DELAYS = {
@@ -197,6 +187,8 @@ def scrape_site_batch(
     jobs: list[tuple],
     delay: float = 2.0,
     max_jobs: int | None = None,
+    proxy: dict | None = None,
+    stop_event: Event | None = None,
 ) -> dict:
     """Process all jobs for one site using shared browser context.
 
@@ -219,7 +211,7 @@ def scrape_site_batch(
     if max_jobs:
         jobs = jobs[:max_jobs]
 
-    if not jobs:
+    if not jobs or (stop_event is not None and stop_event.is_set()):
         return stats
 
     if conn is None:
@@ -229,6 +221,8 @@ def scrape_site_batch(
                 site,
                 jobs,
                 delay=delay,
+                proxy=proxy,
+                stop_event=stop_event,
             )
 
     now = datetime.now(timezone.utc).isoformat()
@@ -236,14 +230,17 @@ def scrape_site_batch(
     with sync_playwright() as p:
         launch_opts: dict = {"headless": True}
 
-        if _PROXY_CONFIG:
-            launch_opts["proxy"] = _PROXY_CONFIG["playwright"]
+        if proxy is not None:
+            launch_opts["proxy"] = proxy["playwright"]
 
         browser = p.chromium.launch(**launch_opts)
         context = browser.new_context(user_agent=UA)
         page = context.new_page()
 
         for i, (url, title) in enumerate(jobs):
+            if stop_event is not None and stop_event.is_set():
+                break
+
             log.info(
                 "[%d/%d] %s",
                 i + 1,
@@ -324,7 +321,10 @@ def scrape_site_batch(
             persist_detail(conn, url, result, values)
 
             if i < len(jobs) - 1 and status != "deferred":
-                time.sleep(delay)
+                if stop_event is None:
+                    time.sleep(delay)
+                elif stop_event.wait(delay):
+                    break
 
         browser.close()
 
@@ -337,6 +337,8 @@ def _run_detail_scraper(
     max_per_site: int | None = None,
     workers: int = 1,
     attempted: set[str] | None = None,
+    proxy: dict | None = None,
+    stop_event: Event | None = None,
 ) -> dict:
     """Groups pending jobs by site and processes each batch.
 
@@ -463,6 +465,8 @@ def _run_detail_scraper(
                 jobs,
                 delay=delay,
                 max_jobs=max_per_site,
+                proxy=proxy,
+                stop_event=stop_event,
             )
 
             log.info(
@@ -512,6 +516,8 @@ def _run_detail_scraper(
                 jobs,
                 delay=delay,
                 max_jobs=max_per_site,
+                proxy=proxy,
+                stop_event=stop_event,
             )
             _merge_stats(stats)
 
@@ -573,8 +579,7 @@ def stream_detail(
         poll_interval: Seconds to sleep when no pending jobs found.
     """
 
-    if proxy_str:
-        set_proxy(proxy_str)
+    proxy = parse_proxy(proxy_str)
 
     with pipeline_connection() as conn:
         url_stats = resolve_all_urls(conn)
@@ -617,6 +622,7 @@ def stream_detail(
                                 site,
                                 jobs,
                                 delay=delay,
+                                proxy=proxy,
                             )
                             attempted.update(stats["attempted_urls"])
                             total_ok += stats["ok"] + stats["partial"]
@@ -661,6 +667,8 @@ def run_enrichment(
     limit: int = 100,
     workers: int = 1,
     attempted: set[str] | None = None,
+    proxy: dict | None = None,
+    stop_event: Event | None = None,
 ) -> dict:
     """Main entry point for detail page enrichment.
 
@@ -675,6 +683,11 @@ def run_enrichment(
     Returns:
         Dict with stats: processed, ok, partial, error, tiers.
     """
+    from aptivi.config.loaders import load_search_config
+
+    if proxy is None:
+        proxy = parse_proxy(load_search_config().get("proxy"))
+
     with pipeline_connection() as conn:
         # URL resolution first
         url_stats = resolve_all_urls(conn)
@@ -705,6 +718,8 @@ def run_enrichment(
             max_per_site=limit,
             workers=workers,
             attempted=attempted,
+            proxy=proxy,
+            stop_event=stop_event,
         )
 
         if stats.get("deferred"):

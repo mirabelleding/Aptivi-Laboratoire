@@ -63,13 +63,6 @@ pip install "aptivi-laboratoire[gmail,simplify,screening] @ git+https://github.c
 
 The `screening` extra enables local neural embeddings. Without it, the screening index can fall back to lexical retrieval.
 
-For JobSpy discovery, install separately to avoid its restrictive dependency constraints:
-
-```bash
-pip install --no-deps python-jobspy
-pip install pydantic tls-client requests markdownify regex
-```
-
 Use the `aptivi` CLI. If also using upstream ApplyPilot, install it in a separate environment and use a separate runtime directory.
 
 ## Getting Started
