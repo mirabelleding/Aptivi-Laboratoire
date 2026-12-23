@@ -70,7 +70,7 @@ Use the `aptivi` CLI. If also using upstream ApplyPilot, install it in a separat
 ```bash
 aptivi init                         # Initialize applicant profile and search configuration
 aptivi doctor                       # Verify runtime and dependencies
-aptivi run discover enrich score    # Discover and evaluate vacancies
+aptivi run acquire score    # Discover and evaluate vacancies
 aptivi status                       # Inspect pipeline results
 aptivi apply --dry-run --limit 1    # Review a bounded application attempt
 ```
@@ -103,8 +103,7 @@ flowchart TD
 
 | Stage | Responsibility |
 |---|---|
-| `discover` | Acquire vacancies from JobSpy, Workday, public ATS APIs and direct career sites; canonicalize duplicate records. |
-| `enrich` | Extract job descriptions using structured data, selectors and LLM-assisted fallback. |
+| `acquire` | Acquire vacancies, reconcile source identities, and retrieve missing descriptions and application destinations. |
 | `score` | Evaluate suitability and desirability independently and aggregate scores using configured weights. |
 | `apply` | Separate execution command for eligible applications, browser interaction, outcome classification and reflection. |
 

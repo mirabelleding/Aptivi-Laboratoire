@@ -13,7 +13,6 @@ from aptivi.vacancies.queue import prepare_work_queue
 from aptivi.vacancies.repository import get_jobs_by_stage, remember_employer, store_jobs
 from aptivi.vacancies.schema import (
     applications,
-    canonical_vacancies,
     jobs,
 )
 
@@ -146,7 +145,13 @@ def test_alias_exclusion_and_targeted_application(
     url = "https://boards.greenhouse.io/example/jobs/123"
     alias = "https://job-boards.greenhouse.io/example/jobs/123"
     seed_job(url, score=9)
-    seed_job(alias, employer="Acme Inc.", score=9)
+    from aptivi.vacancies.reconciliation import reconcile_batch
+
+    with pipeline_connection() as conn, conn.begin():
+        reconcile_batch(conn, [
+            {"url": url, "application_url": url},
+            {"url": alias, "application_url": url, "employer": "Acme Inc."},
+        ])
 
     with pipeline_connection() as conn, conn.begin():
         queue = prepare_work_queue(conn)
@@ -155,7 +160,7 @@ def test_alias_exclusion_and_targeted_application(
             select(
                 func.count()
             )
-            .select_from(canonical_vacancies),
+            .select_from(jobs),
         ) == 1
 
         assert conn.scalar(
@@ -181,7 +186,7 @@ def test_alias_exclusion_and_targeted_application(
 
 
 def test_skips_excluded_ats_boards_before_network():
-    from aptivi.discovery.ats.crawler import run_ats_crawl
+    from aptivi.acquisition.discovery.ats.crawler import run_ats_crawl
 
     def unexpected(*args):
         pytest.fail("An excluded board should not be fetched")
@@ -204,7 +209,7 @@ def test_skips_excluded_ats_boards_before_network():
 
 
 def test_skips_excluded_workday_employers_before_network(monkeypatch):
-    from aptivi.discovery import workday
+    from aptivi.acquisition.discovery import workday
 
     def unexpected(*args, **kwargs):
         pytest.fail("An excluded employer should not be fetched")

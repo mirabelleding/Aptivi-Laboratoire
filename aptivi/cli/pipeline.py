@@ -11,8 +11,7 @@ console = get_console()
 
 
 VALID_STAGES = (
-    "discover",
-    "enrich",
+    "acquire",
     "score",
 )
 
@@ -61,7 +60,7 @@ def run(
         help="Preview stages without executing.",
     ),
 ) -> None:
-    """Run pipeline stages: discover, enrich, score."""
+    """Run pipeline stages: acquire, score."""
     if not dry_run:
         load_env()
 
@@ -86,10 +85,10 @@ def run(
 
         if (
             source
-            and "discover" not in stage_list
+            and "acquire" not in stage_list
             and "all" not in stage_list
         ):
-            raise ConfigError("--source requires the discover stage")
+            raise ConfigError("--source requires the acquire stage")
         load_search_config()
 
     except ConfigError as exc:

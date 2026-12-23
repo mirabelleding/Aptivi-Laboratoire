@@ -6,6 +6,7 @@ from threading import Event
 from sqlalchemy import Connection, select
 from sqlalchemy.dialects.sqlite import insert
 
+from aptivi.acquisition.requirements import ready_for_scoring
 from aptivi.config.loaders import load_search_config
 from aptivi.config.schemas import ConfigError
 from aptivi.llm.factory import get_client
@@ -143,7 +144,7 @@ def score_job(
         f"COMPANY OR SOURCE: {job.get('employer') or job['site']}\n"
         f"LOCATION: {job.get('location', 'N/A')}\n"
         f"SALARY: {job.get('salary') or 'N/A'}\n\n"
-        f"DESCRIPTION:\n{(job.get('full_description') or '')[:6000]}"
+        f"DESCRIPTION:\n{(job.get('description') or '')[:6000]}"
     )
 
     messages = [
@@ -226,7 +227,7 @@ def run_scoring(
                     for row in conn.execute(
                         select(queue)
                         .where(
-                            queue.c.full_description.is_not(None)
+                            ready_for_scoring(queue.c)
                         ),
                     ).mappings()
                     if (
@@ -289,10 +290,13 @@ def run_scoring(
                 conn.exec_driver_sql("BEGIN IMMEDIATE")
                 job_id = conn.scalar(
                     select(jobs_table.c.job_id)
-                    .where(jobs_table.c.job_id == job["job_id"]),
+                    .where(
+                        jobs_table.c.job_id == job["job_id"],
+                        jobs_table.c.description == job["description"],
+                    ),
                 )
 
-                if job_id is None:
+                if job_id is None or not is_current_work_item(conn, job["url"]):
                     continue
                 conn.execute(
                     insert(scores)

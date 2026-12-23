@@ -1,0 +1,153 @@
+from __future__ import annotations
+
+import logging
+import time
+from threading import Event
+
+from rich.console import Console
+
+log = logging.getLogger(__name__)
+console = Console()
+
+
+def discover(
+    workers: int = 1,
+    sources: list[str] | None = None,
+    stop_event: Event | None = None,
+) -> dict:
+    from importlib import import_module
+
+    from aptivi.acquisition.discovery.results import DiscoveryResult, summarize
+    from aptivi.config.loaders import load_search_config
+    from aptivi.config.schemas import validate_sources
+    from aptivi.ui.discovery import render_summary
+
+    search = load_search_config()
+    selected = validate_sources(sources)
+    runners = {
+        "jobspy": "run_discovery",
+        "workday": "run_workday_discovery",
+        "greenhouse": "run_greenhouse_discovery",
+        "lever": "run_lever_discovery",
+        "ashby": "run_ashby_discovery",
+        "smartextract": "run_smart_extract",
+    }
+    results = []
+
+    for source in selected:
+        if stop_event is not None and stop_event.is_set():
+            break
+
+        if (
+            source in ("greenhouse", "lever", "ashby")
+            and source not in search.get(
+                "ats_sources",
+                ["greenhouse", "lever", "ashby"],
+            )
+        ):
+            results.append(
+                DiscoveryResult(source, status="skipped"),
+            )
+            continue
+        console.print(f"  [cyan]{source} discovery...[/cyan]")
+        t0 = time.monotonic()
+
+        try:
+            runner = getattr(
+                import_module(
+                    f"aptivi.acquisition.discovery.ats.{source}"
+                    if source in {"greenhouse", "lever", "ashby"}
+                    else f"aptivi.acquisition.discovery.{source}"
+                ),
+                runners[source],
+            )
+
+            kwargs = {} if source == "jobspy" else {"workers": workers}
+
+            if stop_event is not None:
+                kwargs["stop_event"] = stop_event
+
+            result = runner(**kwargs)
+
+            results.append(
+                DiscoveryResult.from_provider(
+                    source,
+                    result,
+                    time.monotonic() - t0,
+                ),
+            )
+
+        except Exception:
+            log.exception("%s discovery failed", source)
+            results.append(
+                DiscoveryResult(
+                    source,
+                    errors=1,
+                    failed=1,
+                    attempted=1,
+                    status="failed",
+                    elapsed=time.monotonic() - t0,
+                ),
+            )
+    render_summary(console, results)
+
+    return summarize(results)
+
+
+def run_acquisition(
+    workers: int = 1,
+    enrichment_workers: int = 1,
+    sources: list[str] | None = None,
+    stop_event: Event | None = None,
+) -> dict:
+    """Resolve discovered identities before retrieving missing fields."""
+    from aptivi.acquisition.enrichment.crawler import run_enrichment
+    from aptivi.vacancies.database import pipeline_connection
+    from aptivi.vacancies.reconciliation import retry_staging
+
+    with pipeline_connection() as conn, conn.begin():
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        retry_staging(conn)
+
+    result = discover(workers, sources, stop_event)
+    attempted: set[str] = set()
+    totals = dict.fromkeys(
+        ("processed", "ok", "partial", "error", "deferred"),
+        0,
+    )
+
+    first_batch = True
+
+    while stop_event is None or not stop_event.is_set():
+        batch = run_enrichment(
+            workers=enrichment_workers,
+            attempted=attempted,
+            stop_event=stop_event,
+            resolve_urls=first_batch,
+        )
+
+        first_batch = False
+
+        for key in totals:
+            totals[key] += batch.get(key, 0)
+
+        if not batch.get("processed"):
+            break
+
+    with pipeline_connection() as conn, conn.begin():
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        unresolved = retry_staging(conn)
+
+    result["enrichment"] = totals
+    result["identity_conflicts"] = unresolved
+    errors = totals["partial"] + totals["error"] + totals["deferred"]
+    result["errors"] += errors + unresolved
+
+    if result["status"] != "failed":
+        if result["errors"]:
+            result["status"] = "partial"
+
+        elif totals["processed"]:
+            result["status"] = "ok"
+
+    return result

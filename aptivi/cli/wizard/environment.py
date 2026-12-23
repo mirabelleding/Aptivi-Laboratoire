@@ -42,7 +42,7 @@ def _setup_ai_features() -> None:
         Panel(
             "[bold]Step 4: AI Features (optional)[/bold]\n"
             "An LLM powers job scoring and assisted job-description extraction.\n"
-            "Without this, you can still discover and enrich jobs.\n"
+            "Without this, you can still acquire vacancies.\n"
             "Codex is available here as a scoring provider."
         ),
     )

@@ -3,16 +3,25 @@ from datetime import datetime, timezone
 from sqlalchemy import Connection, and_, func, select, true
 from sqlalchemy.dialects.sqlite import insert
 
+from aptivi.acquisition.requirements import needs_enrichment, ready_for_scoring
 from aptivi.vacancies.employers import employer_name
 from aptivi.vacancies.exclusions import EmployerExclusions
 from aptivi.vacancies.fit import fit_score_expression, scoring_weights, with_fit_score
 from aptivi.vacancies.queue import prepare_work_queue
+from aptivi.vacancies.reconciliation import (
+    IdentityConflict,
+    matching_ids,
+    reconcile_batch,
+    record_source,
+    reserve_writer,
+)
 from aptivi.vacancies.schema import (
     applications,
-    canonical_vacancies,
     enrichment,
+    job_sources,
     job_state,
     scores,
+    staging_jobs,
 )
 from aptivi.vacancies.schema import (
     jobs as jobs_table,
@@ -53,7 +62,7 @@ def get_stats(
     *,
     min_score: int = 7,
 ) -> dict:
-    """Return source counts and canonical queue statistics."""
+    """Return unique vacancy, source and eligibility counts."""
     from aptivi.config.loaders import load_search_config
 
     search = load_search_config()
@@ -68,28 +77,16 @@ def get_stats(
         .select_from(jobs_table),
     )
 
-    stats["canonical_total"] = conn.scalar(
-        select(
-            func.count()
-        )
-        .select_from(canonical_vacancies),
+    stats["identity_conflicts"] = conn.scalar(
+        select(func.count()).select_from(staging_jobs),
     )
-
-    stats["duplicate_records"] = conn.scalar(
-        select(
-            func.coalesce(
-                func.sum(canonical_vacancies.c.alias_count - 1),
-                0,
-            )
-        ),
+    stats["source_records"] = conn.scalar(
+        select(func.count()).select_from(job_sources),
     )
-
     stats["active_vacancies"] = conn.scalar(
-        select(
-            func.count()
-        )
-        .select_from(canonical_vacancies)
-        .where(canonical_vacancies.c.is_active == 1),
+        select(func.count())
+        .select_from(jobs_table)
+        .where(jobs_table.c.is_active == 1),
     )
 
     stats["excluded_by_employer"] = (
@@ -98,7 +95,11 @@ def get_stats(
             select(
                 func.count()
             )
-            .select_from(queue)
+            .select_from(
+                prepare_work_queue(
+                    conn, search, include_identity_holds=True,
+                )
+            )
         )
     )
     count = func.count()
@@ -122,7 +123,7 @@ def get_stats(
         )
         .select_from(queue)
         .where(
-            queue.c.detail_scraped_at.is_(None)
+            needs_enrichment(queue.c)
         ),
     )
 
@@ -132,7 +133,7 @@ def get_stats(
         )
         .select_from(enrichment)
         .where(
-            enrichment.c.full_description.is_not(None)
+            enrichment.c.description_complete == 1
         ),
     )
 
@@ -162,7 +163,7 @@ def get_stats(
         )
         .select_from(queue)
         .where(
-            queue.c.full_description.is_not(None),
+            ready_for_scoring(queue.c),
             queue.c.fit_score.is_(None),
         ),
     )
@@ -239,6 +240,7 @@ def get_stats(
             queue.c.apply_status.is_(None),
             queue.c.applied_at.is_(None),
             queue.c.fit_score >= min_score,
+            ready_for_scoring(queue.c),
         ),
     )
 
@@ -254,42 +256,37 @@ def store_jobs(
 ) -> tuple[int, int]:
     """Store source records; the caller owns the transaction."""
     now = datetime.now(timezone.utc).isoformat()
-    new = existing = 0
     exclusions = EmployerExclusions(search_cfg)
+    records = []
 
     for job in jobs:
         url = job.get("url")
+        employer = employer_name(job.get("employer") or job.get("company"))
 
         if not url:
             continue
-        employer = employer_name(
-            job.get("employer") or job.get("company"),
-        )
+
         remember_employer(conn, url, employer)
 
         if exclusions.matches(employer):
             continue
-        result = conn.execute(
-            insert(jobs_table)
-            .values(
-                url=url,
-                title=job.get("title"),
-                salary=job.get("salary"),
-                description=job.get("description"),
-                location=job.get("location"),
-                site=site,
-                strategy=strategy,
-                discovered_at=now,
-                employer=employer,
-            )
-            .on_conflict_do_nothing(
-                index_elements=[jobs_table.c.url],
-            ),
-        )
-        new += result.rowcount
-        existing += 1 - result.rowcount
 
-    return new, existing
+        records.append({
+            **job,
+            "url": url,
+            "employer": employer,
+            "site": site,
+            "strategy": strategy,
+            "discovered_at": now,
+            "description_complete": int(
+                bool(
+                    job.get("description_complete")
+                    and job.get("description")
+                ),
+            ),
+        })
+
+    return reconcile_batch(conn, records)
 
 
 def get_jobs_by_stage(
@@ -315,18 +312,20 @@ def get_jobs_by_stage(
         c.desirability_score.is_not(None),
     )
     threshold = 7 if min_score is None else min_score
+
     conditions = {
         "discovered": true(),
-        "pending_detail": c.detail_scraped_at.is_(None),
-        "enriched": c.full_description.is_not(None),
+        "pending_detail": needs_enrichment(c),
+        "enriched": c.description_complete == 1,
         "pending_score": and_(
-            c.full_description.is_not(None),
+            ready_for_scoring(c),
             ~complete,
         ),
         "scored": complete,
         "pending_apply": and_(
             c.applied_at.is_(None),
             c.apply_status.is_(None),
+            ready_for_scoring(c),
         ),
         "applied": c.applied_at.is_not(None),
     }
@@ -375,20 +374,30 @@ def remember_employer(
 ) -> None:
     """Backfill a rediscovered row without changing its application history."""
 
-    if name := employer_name(name):
-        expression = (
-            name
-            if authoritative
-            else func.coalesce(
-                func.nullif(
-                    jobs_table.c.employer,
-                    "",
-                ),
-                name,
-            )
-        )
-        conn.execute(
-            jobs_table.update()
-            .where(jobs_table.c.url == url)
-            .values(employer=expression),
-        )
+    if not (name := employer_name(name)):
+        return
+
+    reserve_writer(conn)
+    record = {"url": url, "employer": name}
+
+    try:
+        ids = matching_ids(conn, record)
+
+    except IdentityConflict:
+        return
+
+    if len(ids) != 1:
+        return
+
+    job_id = next(iter(ids))
+    expression = (
+        name
+        if authoritative
+        else func.coalesce(func.nullif(jobs_table.c.employer, ""), name)
+    )
+    conn.execute(
+        jobs_table.update()
+        .where(jobs_table.c.job_id == job_id)
+        .values(employer=expression),
+    )
+    record_source(conn, job_id, record)

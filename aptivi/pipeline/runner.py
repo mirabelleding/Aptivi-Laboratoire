@@ -70,27 +70,28 @@ def _run_stage_streaming(
     stop_event: threading.Event,
     workers: int = 1,
     sources: list[str] | None = None,
+    enrichment_workers: int = 1,
 ) -> None:
     """
     Run a single stage in streaming mode: loop until upstream done + no work.
 
-    For discover: runs once, then marks done.
-    For all others: polls DB for pending work, runs the batch processor,
+    Acquisition runs once, then marks done.
+    Scoring polls the database for pending work, runs the batch processor,
     and repeats until upstream is done and no pending work remains.
     """
     runner = _STAGE_RUNNERS[stage]
     kwargs: dict = {"stop_event": stop_event}
 
-    if stage in ("discover", "enrich"):
-        kwargs["workers"] = workers
-
-    if stage == "discover":
-        kwargs["sources"] = sources
+    if stage == "acquire":
+        kwargs.update(
+            workers=workers,
+            enrichment_workers=enrichment_workers,
+            sources=sources,
+        )
 
     upstream = _UPSTREAM[stage]
 
-    if stage == "discover":
-        # Discover runs once (its sub-scrapers already do their full crawl)
+    if stage == "acquire":
         try:
             result = runner(**kwargs)
             tracker.mark_done(
@@ -104,18 +105,13 @@ def _run_stage_streaming(
 
         return
 
-    # Deferred enrichment and scoring failures remain pending, but must
+    # Deferred scoring failures remain pending, but must
     # not be attempted again until the next pipeline execution.
     attempted: set[str] = set()
     stage_errors = 0
 
-    if stage == "score":
-        from aptivi.vacancies.scoring import pending_score_jobs
-        kwargs["attempted"] = attempted
-
-    elif stage == "enrich":
-        from aptivi.enrichment.persistence import pending_detail_jobs
-        kwargs["attempted"] = attempted
+    from aptivi.vacancies.scoring import pending_score_jobs
+    kwargs["attempted"] = attempted
 
     # For downstream stages: loop until upstream done + no pending work
     passes = 0
@@ -149,15 +145,7 @@ def _run_stage_streaming(
 
         try:
             with pipeline_connection() as conn, conn.begin():
-                pending = (
-                    len(
-                        pending_score_jobs(conn, attempted),
-                    )
-                    if stage == "score"
-                    else len(
-                        pending_detail_jobs(conn, attempted),
-                    )
-                )
+                pending = len(pending_score_jobs(conn, attempted))
 
         except Exception as exc:
             log.exception("Stage '%s' queue poll failed", stage)
@@ -182,19 +170,17 @@ def _run_stage_streaming(
                 if stop_event.is_set():
                     break
 
-                if stage in ("score", "enrich"):
-                    stage_errors += result.get("errors", 0)
+                stage_errors += result.get("errors", 0)
 
-                    if result.get("status", "").startswith("error:"):
-                        tracker.mark_done(
-                            stage,
-                            {
-                                **result,
-                                "passes": passes,
-                            },
-                        )
-
-                        return
+                if result.get("status", "").startswith("error:"):
+                    tracker.mark_done(
+                        stage,
+                        {
+                            **result,
+                            "passes": passes,
+                        },
+                    )
+                    return
 
             except Exception as e:
                 log.error(
@@ -205,16 +191,14 @@ def _run_stage_streaming(
                 )
                 passes += 1
 
-                if stage in ("score", "enrich"):
-                    tracker.mark_done(
-                        stage,
-                        {
-                            "status": f"error: {e}",
-                            "passes": passes,
-                        },
-                    )
-
-                    return
+                tracker.mark_done(
+                    stage,
+                    {
+                        "status": f"error: {e}",
+                        "passes": passes,
+                    },
+                )
+                return
 
         else:
             if upstream_done:
@@ -263,15 +247,12 @@ def _run_sequential(
         try:
             kwargs: dict = {}
 
-            if name in ("discover", "enrich"):
-                kwargs["workers"] = (
-                    (discovery_workers or workers)
-                    if name == "discover"
-                    else workers
+            if name == "acquire":
+                kwargs.update(
+                    workers=discovery_workers or workers,
+                    enrichment_workers=workers,
+                    sources=sources,
                 )
-
-            if name == "discover":
-                kwargs["sources"] = sources
 
             result = runner(**kwargs)
             elapsed = time.monotonic() - t0
@@ -351,8 +332,9 @@ def _run_streaming(
                 name,
                 tracker,
                 stop_event,
-                (discovery_workers or workers) if name == "discover" else workers,
+                discovery_workers or workers,
                 sources,
+                workers,
             )
 
         except BaseException as exc:
@@ -467,8 +449,8 @@ def run_pipeline(
 
     validate_sources(sources)
 
-    if sources and "discover" not in ordered:
-        raise ConfigError("--source requires the discover stage")
+    if sources and "acquire" not in ordered:
+        raise ConfigError("--source requires the acquire stage")
     search = load_search_config()
 
     if discovery_workers is None:
@@ -500,7 +482,7 @@ def run_pipeline(
         sep="\n",
     )
 
-    if "discover" in ordered:
+    if "acquire" in ordered:
         console.print(
             f"  Sources:    {', '.join(validate_sources(sources))}",
         )
@@ -555,8 +537,7 @@ def run_pipeline(
         final = get_stats(conn)
 
     stage_metrics = {
-        "discover": "total",
-        "enrich": "with_description",
+        "acquire": "total",
         "score": "scored",
     }
 
@@ -608,10 +589,10 @@ def run_pipeline(
     # Final DB stats
     console.print(
         "\n  [bold]DB Final State:[/bold]",
-        f"    Total jobs:     {final['total']} (source records)",
-        f"    Unique jobs:    {final['canonical_total']}",
+        f"    Unique jobs:    {final['total']}",
+        f"    Source URLs:    {final['source_records']}",
         f"    Active jobs:    {final['active_vacancies']}",
-        f"    Duplicate rows: {final['duplicate_records']}",
+        f"    Identity holds: {final['identity_conflicts']}",
         f"    With desc:      {final['with_description']}",
         f"    Scored:         {final['scored']}",
         f"    Ready to apply: {final['ready_to_apply']}",

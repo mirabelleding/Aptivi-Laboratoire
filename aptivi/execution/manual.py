@@ -20,6 +20,7 @@ from aptivi.runtime.security import (
     redact_secrets,
 )
 from aptivi.vacancies.database import pipeline_connection
+from aptivi.vacancies.queue import resolve_target
 from aptivi.vacancies.repository import upsert_application
 from aptivi.vacancies.schema import applications, jobs
 
@@ -135,9 +136,10 @@ def mark_job(
     with pipeline_connection() as conn, conn.begin():
         conn.exec_driver_sql("BEGIN IMMEDIATE")
 
+        target = resolve_target(conn, url)
         job_id = conn.scalar(
             select(jobs.c.job_id)
-            .where(jobs.c.url == url),
+            .where(jobs.c.url == target),
         )
 
         if job_id is not None:

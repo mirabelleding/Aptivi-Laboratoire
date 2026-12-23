@@ -1,4 +1,5 @@
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     Column,
     Connection,
@@ -9,10 +10,8 @@ from sqlalchemy import (
     Table,
     Text,
     func,
-    inspect,
     select,
 )
-from sqlalchemy.dialects.sqlite import insert
 
 metadata = MetaData()
 
@@ -59,7 +58,8 @@ enrichment = Table(
         ForeignKey("jobs.job_id", ondelete="CASCADE"),
         primary_key=True,
     ),
-    Column("full_description", Text),
+    Column("description_complete", Integer, nullable=False, server_default="0"),
+    Column("detail_status", Text),
     Column("application_url", Text),
     Column("detail_scraped_at", Text),
     Column("detail_error", Text),
@@ -106,51 +106,33 @@ applications = Table(
     CheckConstraint("apply_attempts >= 0"),
 )
 
-canonical_vacancies = Table(
-    "canonical_vacancies",
+job_sources = Table(
+    "job_sources",
     metadata,
-    Column("canonical_id", Text, primary_key=True),
+    Column("source_url", Text, primary_key=True),
     Column(
-        "representative_job_id",
-        Integer,
+        "job_id", Integer,
         ForeignKey("jobs.job_id", ondelete="CASCADE"),
-        nullable=False,
-        unique=True,
-    ),
-    Column("is_active", Integer, nullable=False),
-    Column("alias_count", Integer, nullable=False),
-    CheckConstraint("is_active IN (0, 1)"),
-    CheckConstraint("alias_count > 0"),
-)
-
-job_aliases = Table(
-    "job_aliases",
-    metadata,
-    Column(
-        "job_id",
-        Integer,
-        ForeignKey("jobs.job_id", ondelete="CASCADE"),
-        primary_key=True,
-    ),
-    Column(
-        "canonical_id",
-        Text,
-        ForeignKey(
-            "canonical_vacancies.canonical_id",
-            ondelete="CASCADE",
-        ),
         nullable=False,
         index=True,
     ),
+    Column("site", Text),
+    Column("employer", Text),
+    Column("strategy", Text),
+    Column("source_key", Text, index=True),
+    Column("application_url", Text),
+    Column("application_key", Text, index=True),
+    Column("first_seen_at", Text),
+    Column("last_seen_at", Text),
+    Column("merged_state", JSON),
 )
 
-canonical_sync = Table(
-    "canonical_sync",
+staging_jobs = Table(
+    "staging_jobs",
     metadata,
-    Column("id", Integer, primary_key=True),
-    Column("dirty", Integer, nullable=False),
-    CheckConstraint("id = 1"),
-    CheckConstraint("dirty IN (0, 1)"),
+    Column("source_url", Text, primary_key=True),
+    Column("record", JSON, nullable=False),
+    Column("error", Text),
 )
 
 ats_board_health = Table(
@@ -202,69 +184,5 @@ job_state = (
 
 
 def initialize_schema(conn: Connection) -> None:
-    """Initialize a fresh pipeline schema within a caller-owned transaction."""
+    """Create missing tables within a caller-owned transaction."""
     metadata.create_all(conn)
-
-    # Preserve existing component assessments. Legacy aggregate-only scores
-    # cannot be decomposed without a user decision.
-    column_names = {
-        column["name"]
-        for column in inspect(conn).get_columns("scores")
-    }
-
-    if "fit_score" in column_names:
-        incomplete = conn.exec_driver_sql(
-            """
-            SELECT COUNT(*) FROM scores
-            WHERE fit_score IS NOT NULL
-              AND (suitability_score IS NULL OR desirability_score IS NULL)
-            """,
-        ).scalar_one()
-
-        if incomplete:
-            raise RuntimeError(
-                "Legacy aggregate-only scores must be backfilled or cleared "
-                "before migrating the scores table; see Configuration.md.",
-            )
-
-        conn.exec_driver_sql("DROP TRIGGER IF EXISTS canonical_dirty_scores_update")
-        conn.exec_driver_sql("ALTER TABLE scores DROP COLUMN fit_score")
-        conn.exec_driver_sql("UPDATE canonical_sync SET dirty=1 WHERE id=1")
-
-    conn.execute(
-        insert(canonical_sync)
-        .values(
-            id=1,
-            dirty=1,
-        )
-        .on_conflict_do_nothing(
-            index_elements=[canonical_sync.c.id],
-        ),
-    )
-
-    # Changes affecting identity or representative selection invalidate the
-    # derived canonical index, including insertion or removal of stage rows.
-    for table, columns in (
-        (
-            jobs,
-            "url, ats_provider, is_active, last_checked_at, "
-            "discovered_at",
-        ),
-        (enrichment, "application_url, full_description"),
-        (scores, "suitability_score, desirability_score"),
-        (
-            applications,
-            "apply_status, applied_at, apply_attempts, apply_error",
-        ),
-    ):
-        for operation, clause in (
-            ("insert", "INSERT"),
-            ("delete", "DELETE"),
-            ("update", f"UPDATE OF {columns}"),
-        ):
-            conn.exec_driver_sql(
-                f"CREATE TRIGGER IF NOT EXISTS "
-                f"canonical_dirty_{table.name}_{operation} "
-                f"AFTER {clause} ON {table.name} "
-                "BEGIN UPDATE canonical_sync SET dirty=1 WHERE id=1; END"
-            )

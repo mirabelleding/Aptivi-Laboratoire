@@ -166,16 +166,19 @@ def test_stage_selection_and_thresholds(database):
         }
 
         conn.execute(
-            enrichment.insert(),
-            [
-                {
-                    "job_id": ids[name],
-                    "full_description": "Description",
-                    "detail_scraped_at": "now",
-                }
-                for name in ("enriched", "ready", "applied", "failed")
-            ],
+            jobs.update().where(jobs.c.url != "new")
+            .values(description="Description"),
         )
+        for name in ("enriched", "ready", "applied", "failed"):
+            conn.execute(
+                enrichment.update().where(enrichment.c.job_id == ids[name])
+                .values(
+                    description_complete=1,
+                    application_url=f"https://example.org/jobs/{name}",
+                    detail_scraped_at="now",
+                ),
+            )
+
 
         conn.execute(
             scores.insert(),
@@ -263,7 +266,7 @@ def test_stage_selection_and_thresholds(database):
         assert pending["job_id"] == ids["new"]
         assert pending["apply_attempts"] == 0
         assert pending["suitability_score"] is None
-        assert pending["full_description"] is None
+        assert pending["description"] is None
 
 
 def test_alias_policy_is_reversible_and_does_not_mutate_state(
@@ -274,19 +277,23 @@ def test_alias_policy_is_reversible_and_does_not_mutate_state(
     alias = "https://job-boards.greenhouse.io/acme/jobs/123"
 
     with db.engine.begin() as conn:
-        for url, employer in [(direct, "Other"), (alias, "Acme Inc.")]:
-            job_id = conn.execute(
-                jobs.insert()
-                .values(
-                    url=url,
-                    employer=employer,
-                ),
-            ).inserted_primary_key[0]
+        from aptivi.vacancies.reconciliation import reconcile_batch
 
-            conn.execute(
-                scores.insert()
-                .values(job_id=job_id, suitability_score=9, desirability_score=9),
-            )
+        reconcile_batch(conn, [
+            {
+                "url": url,
+                "employer": employer,
+                "application_url": direct,
+                "description": "Description",
+                "description_complete": 1,
+            }
+            for url, employer in [(direct, "Other"), (alias, "Acme Inc.")]
+        ])
+        job_id = conn.scalar(select(jobs.c.job_id))
+        conn.execute(
+            scores.insert()
+            .values(job_id=job_id, suitability_score=9, desirability_score=9),
+        )
         queue = prepare_work_queue(conn)
 
         assert conn.scalar(
@@ -295,8 +302,7 @@ def test_alias_policy_is_reversible_and_does_not_mutate_state(
             )
             .select_from(queue)
         ) == 0
-        assert get_stats(conn)["canonical_total"] == 1
-        assert get_stats(conn)["total"] == 2
+        assert get_stats(conn)["total"] == 1
         assert not get_jobs_by_stage(conn, "pending_apply")
 
         search["exclude_employers"] = []
@@ -309,7 +315,7 @@ def test_alias_policy_is_reversible_and_does_not_mutate_state(
                 func.count(),
             )
             .select_from(jobs)
-        ) == 2
+        ) == 1
 
 
 def test_concurrent_discovery_counts_one_source_record(database):
@@ -344,4 +350,3 @@ def test_concurrent_discovery_counts_one_source_record(database):
 
     with db.engine.begin() as conn:
         assert get_stats(conn)["total"] == 1
-        assert get_stats(conn)["canonical_total"] == 1

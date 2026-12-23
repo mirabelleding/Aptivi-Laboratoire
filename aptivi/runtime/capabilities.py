@@ -17,7 +17,7 @@ TIER_LABELS = {
 }
 
 TIER_COMMANDS: dict[int, list[str]] = {
-    1: ["init", "run discover", "run enrich", "status", "dashboard"],
+    1: ["init", "run acquire", "status", "dashboard"],
     2: ["run score", "run"],
     3: ["apply"],
 }
@@ -120,7 +120,9 @@ def assess_capabilities(
             raise ConfigError("Agent backend must be claude or codex")
 
     except ConfigError as exc:
-        checks.append(CapabilityCheck("Agent backend", False, str(exc)))
+        checks.append(
+            CapabilityCheck("Agent backend", False, str(exc))
+        )
 
     else:
         binary = shutil.which(selected)

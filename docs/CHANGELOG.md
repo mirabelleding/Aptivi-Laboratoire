@@ -23,7 +23,9 @@ introduced throughout the Laboratoire's development.
 ### Vacancy Intelligence
 
 - Expanded public ATS discovery, geographic filtering, and posting freshness tracking.
-- Introduced canonical vacancy identification and deduplication.
+- Consolidated discovery and conditional enrichment into vacancy acquisition.
+- Replaced canonical-index reconstruction with transactional identity reconciliation, physical vacancy deduplication, and indexed source provenance.
+- Consolidated vacancy descriptions into one persisted field with explicit completeness tracking.
 - Introduced employer-level exclusions and reversible preferences.
 - Implemented bidirectional job-fit evaluation, separating suitability from desirability through configurable weighted aggregation.
 

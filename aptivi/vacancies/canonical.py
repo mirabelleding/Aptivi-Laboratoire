@@ -1,18 +1,9 @@
 from __future__ import annotations
 
 import re
-from collections import defaultdict
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import Connection, select
-
 from aptivi.vacancies.identity import ats_identity
-from aptivi.vacancies.schema import (
-    canonical_sync,
-    canonical_vacancies,
-    job_aliases,
-    job_state,
-)
 
 _JOB_ID = re.compile(
     r"(?:\d{3,}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
@@ -30,12 +21,12 @@ _JOB_SEGMENTS = {
     "vacancies",
     "position",
     "positions",
+    "apply",
+    "application",
 }
 
 
 def url_key(url):
-    """Only recognize strong, vacancy-specific identifiers, never generic career pages."""
-
     if not url:
         return None
     ats = ats_identity(url)
@@ -83,7 +74,12 @@ def url_key(url):
             else None
         )
 
-    if not any(
+    named_identifier = any(
+        key.casefold() in {"jobid", "job_id", "postingid", "reqid", "requisitionid"}
+        and value
+        for key, value in parse_qsl(p.query)
+    )
+    if not named_identifier and not any(
         (
             parts[i].casefold() in _JOB_SEGMENTS
             and _JOB_ID.fullmatch(parts[i+1])
@@ -96,10 +92,10 @@ def url_key(url):
     query = [
         (k,v)
         for k,v in parse_qsl(p.query, keep_blank_values=True)
-        if not ((
+        if not (
             k.casefold().startswith("utm_")
             or k.casefold() in {"gclid", "fbclid"}
-        ))
+        )
     ]
 
     # Preserve unknown query parameters and their order; they may carry job identity.
@@ -136,21 +132,6 @@ def candidate_keys(row):
     }
 
 
-def _key_rank(key):
-    return (
-        (
-            0
-            if key.startswith("ats:")
-            else 1
-            if key.startswith("direct:")
-            else 2
-            if not key.startswith("row:")
-            else 3
-        ),
-        key,
-    )
-
-
 def _representative_rank(row):
     status = row.get("apply_status")
 
@@ -183,7 +164,8 @@ def _representative_rank(row):
         ),
         -int(
             bool(
-                row.get("full_description")
+                row.get("description_complete")
+                and row.get("description")
             )
         ),
         -int(
@@ -194,140 +176,4 @@ def _representative_rank(row):
         ),
         row.get("discovered_at") or "9999",
         row["url"],
-    )
-
-
-def _groups(rows):
-    """Union strong identifiers, refusing to bridge conflicting known ATS identities."""
-    parents = list(
-        range(
-            len(rows),
-        ),
-    )
-    keys = [candidate_keys(row) for row in rows]
-    ats_keys = [
-        {
-            k for k in row_keys
-            if k.startswith("ats:")
-        }
-        for row_keys in keys
-    ]
-    def root(i):
-        while i != parents[i]:
-            parents[i] = parents[parents[i]]
-            i = parents[i]
-
-        return i
-    owners = defaultdict(list)
-
-    for i,row_keys in enumerate(keys):
-        for key in sorted(row_keys, key=_key_rank):
-            for other in owners[key]:
-                a,b = root(i),root(other)
-
-                if a == b:
-                    continue
-
-                if (
-                    ats_keys[a]
-                    and ats_keys[b]
-                    and ats_keys[a] != ats_keys[b]
-                ):
-                    continue
-
-                parents[b] = a
-                ats_keys[a] |= ats_keys[b]
-
-            owners[key].append(i)
-
-    groups = defaultdict(list)
-
-    for i,row in enumerate(rows):
-        groups[root(i)].append((row,keys[i]))
-
-    return groups.values()
-
-
-def refresh_canonical_jobs(conn: Connection) -> None:
-    """Refresh derived identity tables without committing the transaction."""
-    # SQLAlchemy's logical autobegin need not start a SQLite transaction.
-    # Reserve the writer before reading the dirty marker or source records.
-    # A caller that has already begun a transaction owns its reservation.
-    if not conn.connection.driver_connection.in_transaction:
-        conn.exec_driver_sql("BEGIN IMMEDIATE")
-
-    if not conn.scalar(
-        select(canonical_sync.c.dirty)
-        .where(canonical_sync.c.id == 1),
-    ):
-        return
-    rows = [
-        dict(row)
-        for row in conn.execute(
-            select(job_state)
-            .order_by(job_state.c.url),
-        ).mappings()
-    ]
-    vacancies, aliases = [], []
-
-    for group in _groups(rows):
-        members = [row for row, _ in group]
-        identity = min(
-            set.union(
-                *(keys for _, keys in group)
-            ),
-            key=_key_rank,
-        )
-        rep = min(members, key=_representative_rank)
-        checked = [
-            row for row in members
-            if (
-                row.get("ats_provider")
-                and row.get("last_checked_at")
-            )
-        ]
-        # Confirmed ATS snapshots take precedence over aggregator status.
-        active = any(
-            row["is_active"]
-            for row in (checked or members)
-        )
-
-        vacancies.append(
-            {
-                "canonical_id": identity,
-                "representative_job_id": rep["job_id"],
-                "is_active": int(active),
-                "alias_count": len(members),
-            }
-        )
-
-        aliases.extend(
-            {
-                "job_id": row["job_id"],
-                "canonical_id": identity,
-            } for row in members
-        )
-
-    conn.execute(
-        job_aliases.delete()
-    )
-    conn.execute(
-        canonical_vacancies.delete()
-    )
-
-    if vacancies:
-        conn.execute(
-            canonical_vacancies.insert(),
-            vacancies,
-        )
-
-        conn.execute(
-            job_aliases.insert(),
-            aliases,
-        )
-
-    conn.execute(
-        canonical_sync.update()
-        .where(canonical_sync.c.id == 1)
-        .values(dirty=0),
     )

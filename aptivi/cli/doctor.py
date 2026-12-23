@@ -117,13 +117,13 @@ def doctor(
             ),
         )
 
+    from aptivi.acquisition.discovery.ats.crawler import load_employers
     from aptivi.config.schemas import (
         ConfigError,
         ExecutionSettings,
         validate_config,
     )
     from aptivi.config.settings import DEFAULTS
-    from aptivi.discovery.ats.crawler import load_employers
 
     try:
         validate_config(
@@ -232,14 +232,14 @@ def doctor(
     if check_boards:
         from importlib import import_module
 
-        from aptivi.discovery.ats.crawler import (
+        from aptivi.acquisition.discovery.ats.crawler import (
             check_boards as probe_boards,
         )
 
         for provider in ("greenhouse", "lever", "ashby"):
             try:
                 fetch = import_module(
-                    f"aptivi.discovery.ats.{provider}",
+                    f"aptivi.acquisition.discovery.ats.{provider}",
                 ).fetch_board
 
                 for board in probe_boards(provider, fetch):

@@ -1,23 +1,15 @@
 # Preparation Pipeline and Application Execution
 
-Aptivi separates vacancy discovery and application preparation from autonomous application execution. The preparation pipeline consists of modular stages that can be executed sequentially, concurrently, or individually.
+Aptivi separates vacancy acquisition and assessment from browser-driven application execution. Acquisition and scoring may execute sequentially, concurrently, or individually.
 
 | Stage | Description |
 |---|---|
-| Discover | Multi-source vacancy discovery, canonical deduplication, and availability tracking |
-| Enrich | Extraction and consolidation of job descriptions |
+| Acquire | Multi-source vacancy acquisition, conditional enrichment, identity reconciliation, and availability tracking |
 | Score | LLM-based evaluation of candidate–position compatibility |
 | Apply | Autonomous browser-driven application execution |
 
-Discovery, enrichment, and scoring can be executed independently or combined into an integrated preparation workflow. Application execution is a separate command. Document generation is outside the pipeline's scope.
 
 ### Execution modes
-
-`aptivi run --dry-run` validates the search configuration and previews the
-selected stages without initializing runtime directories, opening or migrating
-the database, refreshing canonical indexes, probing providers, or starting
-workers. It is distinct from an application dry run, which operates a browser
-without intended final submission.
 
 Streaming stages record their own monotonic execution durations. Interruption
 signals all active stages to stop acquiring further work, then waits for their
@@ -28,50 +20,70 @@ than successful.
 
 ### Pipeline persistence
 
-The pipeline uses SQLAlchemy Core against `db/pipeline.db`. Source records,
-enrichment results, assessments, and application state are stored in `jobs`,
-`enrichment`, `scores`, and `applications`, respectively, linked by `job_id`.
-The `job_state` projection joins stage data for reads, and the canonical work
-queue determines processing eligibility.
+| Table | Responsibility |
+|---|---|
+| `jobs` | One resolved vacancy per known identity; one description field |
+| `job_sources` | Observed source and destination URLs, indexed identities, source metadata and merged historical assessments/outcomes |
+| `staging_jobs` | Transactional acquisition batches and records whose identity cannot yet be reconciled |
+| `enrichment` | Application destination, description completeness, detail attempt and status |
+| `scores` | Component assessments |
+| `applications` | Application claims and outcomes |
 
-Discovery batches commit source and detail records together. ATS snapshots
-reconcile availability, enrichment, and board health in one immediate
-transaction. Enrichment commits classified outcomes individually, while
-scoring commits only successful evaluations. Queue-refresh transactions are
-completed before browser or LLM operations.
+The `job_state` projection joins the persisted vacancy and its stage state.
+Acquisition resolves strong identifiers against the indexed source records and performs merges before committing each batch. Resolved staging records are removed in the same transaction. Conflicting or actively claimed identities remain staged;
+active-claim holds are retried during subsequent acquisition runs.
 
-Application claims and results create or update the corresponding application
-row. Claim selection and persistence share an immediate transaction. A claim,
-dry run, quota release, or manual result does not increment the attempt
-counter; other recorded execution results increment it atomically.
-SQLite 3.35 or later is required for statements using `RETURNING`.
+### 1. Acquire
 
-### 1. Discover
-
-Discovers vacancies across multiple sources:
+Vacancy acquisition consists of discovery, identity reconciliation and
+conditional detail retrieval.
 
 - Job boards through JobSpy
 - Workday employer portals
 - Greenhouse, Lever, and Ashby public APIs
 - Direct career sites through SmartExtract
 
-Discovery incorporates canonical vacancy identification, cross-source deduplication, posting freshness assessment, provider-level concurrency controls, and employer board health monitoring.
+```mermaid
+flowchart TD
+    D[Discover postings] --> S[Stage normalized batch]
+    S --> I[Reconcile known source and destination identities]
+    I --> V{Description complete and destination available?}
+    V -->|Yes| P[Publish eligible vacancy]
+    V -->|No| Q[Persist incomplete vacancy]
+    Q --> E[Retrieve missing fields only]
+    E --> R[Reconcile newly learned destination]
+    R --> V2{Required fields resolved?}
+    V2 -->|Yes| P
+    V2 -->|No| F[Retain pending or unavailable status]
+    I -->|Ambiguous identity| H[Hold in staging]
+    R -->|Ambiguous identity| H
+    P --> Score[Score]
+```
 
-Original discovery records are retained, while recognized duplicate vacancies share a canonical processing queue for subsequent pipeline stages.
+Discovery records may originate from listing or detail endpoints. A
+description is considered complete when the provider returns a complete
+description field or detail extraction succeeds, not when its character
+count exceeds a threshold. An absent or invalid application destination
+requires separate retrieval regardless of description availability.
 
-*Unknown posting dates are retained. Failed board requests do not mark vacancies closed. Remote eligibility is inferred from available posting metadata and must still be verified before applying.*
+Detail retrieval uses JSON-LD, known DOM selectors, and then LLM-assisted
+extraction only for the outstanding fields. Workday additionally uses its
+native detail API and request cache for posting-level metadata. Completed
+fields are reused; a previous attempt timestamp does not establish
+completion. Retryable and partial outcomes remain pending for a subsequent
+run; permanently unavailable detail pages are not repeatedly requested.
 
-### 2. Enrich
+Identity reconciliation uses recognized ATS and vacancy-specific URL
+identifiers. Generic career pages, titles and employer similarity alone do
+not prove duplicate identity. URL aliases are retained without retaining
+a second vacancy or description.
 
-Retrieves complete job descriptions from discovered vacancies through a layered extraction strategy:
+Unknown posting dates are retained. Failed board requests do not mark
+vacancies closed. Remote eligibility is inferred from available posting
+metadata and must still be verified before applying.
 
-1. JSON-LD structured data
-2. CSS selector-based extraction
-3. LLM-assisted extraction for unrecognized page structures
 
-Enriched descriptions provide the contextual information required for compatibility assessment and application execution.
-
-### 3. Score
+### 2. Score
 
 Evaluates vacancies against the applicant's résumé, professional experience, skills, and configured preferences using the selected LLM provider.
 
@@ -93,7 +105,7 @@ when the YAML configuration is loaded.
 
 The minimum fit score threshold determines application eligibility. Failed LLM invocations remain retryable rather than being interpreted as low-fit evaluations.
 
-### 4. Apply
+### 3. Apply
 
 Executes applications through the configured Claude Code or Codex agent, using Playwright MCP for browser interaction.
 

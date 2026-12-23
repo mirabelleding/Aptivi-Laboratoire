@@ -1,4 +1,3 @@
-import pytest
 from sqlalchemy import inspect, select
 
 from aptivi.config import loaders
@@ -34,34 +33,8 @@ def test_weight_changes_do_not_require_rescoring(seed_job, monkeypatch):
         assert "fit_score" not in {column["name"] for column in inspect(conn).get_columns("scores")}
 
 
-def test_legacy_score_migration_preserves_assessments(seed_job, pipeline_db):
-    seed_job("https://example.invalid/job")
-
-    with pipeline_connection() as conn, conn.begin():
-        conn.exec_driver_sql("ALTER TABLE scores ADD COLUMN fit_score INTEGER")
-        conn.exec_driver_sql("UPDATE scores SET fit_score=8")
-
-    with pipeline_connection(pipeline_db) as conn:
-        assert conn.scalar(select(scores.c.suitability_score)) == 8
-        assert "fit_score" not in {column["name"] for column in inspect(conn).get_columns("scores")}
-
-
-def test_legacy_aggregate_only_migration_refuses_data_loss(seed_job, pipeline_db):
-    seed_job("https://example.invalid/job")
-
-    with pipeline_connection() as conn, conn.begin():
-        conn.exec_driver_sql("ALTER TABLE scores ADD COLUMN fit_score INTEGER")
-        conn.exec_driver_sql(
-            "UPDATE scores SET fit_score=8, desirability_score=NULL",
-        )
-
-    with pytest.raises(RuntimeError, match="backfilled or cleared"):
-        with pipeline_connection(pipeline_db):
-            pytest.fail("Aggregate-only score must be preserved")
-
-
 def test_interrupted_application_is_not_reset_for_retry(seed_job, read_job):
-    url = "https://example.invalid/job"
+    url = "https://example.invalid/job/123"
     seed_job(url)
     status, reason = classify_result("needs_review:interrupted")
     mark_result(url, status, reason)

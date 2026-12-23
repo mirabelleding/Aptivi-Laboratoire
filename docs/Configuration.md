@@ -27,7 +27,7 @@ The optional `discovery` section of `settings/searches.yaml` controls discovery
 concurrency, request pacing, retry limits, JobSpy result limits and Workday detail
 cache lifetime. See the packaged `searches.default.yaml` for defaults.
 
-`aptivi run discover enrich score -w 4` uses at most the configured discovery
+`aptivi run acquire score -w 4` uses at most the configured discovery
 worker count (default 1) and four enrichment workers. Explicit
 `--discovery-workers` and `--enrichment-workers` override those stage counts,
 without disabling the direct HTTP request budgets.
@@ -69,27 +69,6 @@ scoring:
 
 Both component scores remain authoritative when weights change. The weighted
 fit score is not stored in the pipeline database.
-
-#### Migration of existing scores
-
-Back up `db/pipeline.db` before upgrading. On opening a legacy database,
-Aptivi removes the `scores.fit_score` column if all previously stored
-aggregate scores have both component assessments. Existing scores, reasoning,
-and application state are preserved. If a legacy aggregate lacks either
-component, migration stops before dropping the column. Inspect those rows
-before deciding whether to backfill from authoritative records or discard
-the legacy aggregate and rescore the vacancy.
-
-```sql
-SELECT job_id, fit_score, suitability_score, desirability_score
-FROM scores
-WHERE fit_score IS NOT NULL
-  AND (suitability_score IS NULL OR desirability_score IS NULL);
-```
-
-The migration does not infer two independent assessments from one aggregate.
-Historical weighted scores already recorded in application telemetry remain
-available; new attempts do not persist an aggregate score.
 
 #### Locations and proxy
 

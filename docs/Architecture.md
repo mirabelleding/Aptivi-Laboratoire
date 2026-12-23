@@ -19,8 +19,7 @@ Paths are relative to `aptivi/`.
 | `agents/` | Agent protocol adapters, command construction, normalized events, and usage accounting |
 | `cli/` | Command registration, initialization, and interactive knowledge resolution |
 | `config/` | Runtime paths, environment loading, configuration schemas, validation, and provider selection |
-| `discovery/` | Vacancy acquisition through ATS, JobSpy, Workday, and SmartExtract providers |
-| `enrichment/` | Vacancy content extraction, normalization, and stage-local persistence |
+| `acquisition/` | Acquisition orchestration, discovery providers, conditional detail retrieval and completeness policy |
 | `execution/` | Application orchestration, claims, prompts, outcome policies, diagnostics, and telemetry |
 | `integrations/` | External service implementations and MCP interfaces |
 | `llm/` | Independently configured preparation LLM clients and response parsing |
@@ -42,10 +41,13 @@ resolution, while `execution/claims.py` owns the transactional identity,
 employer, and ATS concurrency predicates. `vacancies/identity.py` and
 `vacancies/employers.py` provide the underlying identity computations.
 
-Workday transport is isolated in `discovery/workday_api.py`; discovery
-orchestration and provider-specific persistence remain in `discovery/workday.py`.
-Enrichment commits and pending-work selection reside in
-`enrichment/persistence.py`.
+The acquisition package contains two internal mechanisms:
+
+`acquisition.runner` owns acquisition orchestration, while
+`acquisition.requirements` defines the shared field-completeness and
+eligibility policy. Vacancy persistence and transactional identity
+reconciliation remain under `vacancies/`, independent of provider
+implementations.
 
 Applicant-supplied PDF and matching plain-text résumés are imported through
 `runtime/resume.py`. Document conversion and rendering are outside the
@@ -61,11 +63,9 @@ vacancy.
 ```mermaid
 flowchart TD
     Config[Validated applicant and search configuration]
-    Config --> Discover[Vacancy discovery]
-    Discover --> Enrich[Description enrichment]
-    Enrich --> Score[Bidirectional fit evaluation]
-    Discover --> Jobs[(jobs database)]
-    Enrich --> Jobs
+    Config --> Acquire[Vacancy acquisition]
+    Acquire --> Jobs[(jobs database)]
+    Jobs --> Score[Bidirectional fit evaluation]
     Score --> Jobs
     Jobs --> Scheduler[Transactional vacancy acquisition]
     Config --> Scheduler
@@ -91,12 +91,11 @@ literal call graph or a mandatory sequence of every stage.
 selected individually or executed as a pipeline; streaming mode permits
 concurrent stage execution.
 
-Vacancy identity is maintained independently of discovery source. Original
-observations are retained, while canonical identities provide a shared work
-queue for subsequent processing. Employer exclusions are evaluated against
-normalized identities and explicit aliases rather than destructive deletion of
-historical records. Discovery rejects known excluded employers early; enrichment
-can resolve additional identity information.
+Vacancy identity is maintained independently of discovery source.
+`vacancies/reconciliation.py` resolves indexed identity evidence during
+acquisition writes. Recognized duplicates are consolidated into
+one vacancy; source URLs and superseded application and assessment history
+remain linked to the retained record.
 
 The scoring model evaluates candidate suitability and position desirability.
 The aggregate is computed programmatically using configurable weights rather

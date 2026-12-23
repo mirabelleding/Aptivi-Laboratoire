@@ -46,18 +46,26 @@ def status(
     summary.add_column("Count", width=8, justify="right")
 
     summary.add_row(
-        "Discovery & Enrichment",
+        "Acquisition",
         "",
         style="bold sky_blue2",
     )
 
     summary.add_row(
-        "Total jobs discovered",
+        "Unique vacancies",
         str(stats["total"]),
     )
 
     summary.add_row(
-        "With full description",
+        "Source URLs",
+        str(stats["source_records"]),
+    )
+    summary.add_row(
+        "Identity holds",
+        str(stats["identity_conflicts"]),
+    )
+    summary.add_row(
+        "With complete description",
         str(stats["with_description"]),
     )
 

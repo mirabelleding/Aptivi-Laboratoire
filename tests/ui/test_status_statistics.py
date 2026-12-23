@@ -2,10 +2,11 @@ import pytest
 
 from aptivi.config import loaders as config_loaders
 from aptivi.vacancies.database import open_pipeline_database
+from aptivi.vacancies.reconciliation import reconcile_batch
 from aptivi.vacancies.repository import get_stats
 from aptivi.vacancies.schema import (
     applications,
-    enrichment,
+    job_sources,
     jobs,
     scores,
 )
@@ -42,20 +43,24 @@ def status_db(tmp_path, monkeypatch):
     try:
         with db.engine.begin() as conn:
             for url, score, status, applied, attempts in rows:
-                job_id = conn.execute(
-                    jobs.insert()
-                    .values(
-                        url=url,
-                        is_active=int(url != "inactive"),
-                    ),
-                ).inserted_primary_key[0]
+                destination = (
+                    DIRECT if url in {DIRECT, ALIAS}
+                    else f"https://example.org/jobs/{url}"
+                )
+                if url == ALIAS:
+                    reconcile_batch(conn, [{"url": url, "application_url": DIRECT}])
+                    continue
 
-                conn.execute(
-                    enrichment.insert()
-                    .values(
-                        job_id=job_id,
-                        full_description="description",
-                    ),
+                reconcile_batch(conn, [{
+                    "url": url,
+                    "application_url": destination,
+                    "description": "description",
+                    "description_complete": 1,
+                    "is_active": int(url != "inactive"),
+                }])
+                job_id = conn.scalar(
+                    jobs.select().with_only_columns(jobs.c.job_id)
+                    .where(jobs.c.url == url),
                 )
 
                 if score is not None:
@@ -99,17 +104,16 @@ def test_dynamic_application_counts(status_db):
     assert stats["manual"] == 1
 
     assert stats["applied"] == 2
-    assert stats["total"] == 14
-    assert stats["canonical_total"] == 13
-    assert stats["duplicate_records"] == 1
+    assert stats["total"] == 13
+    assert stats["source_records"] == 14
 
     assert stats["active_vacancies"] == 12
-    assert stats["with_description"] == 14
-    assert stats["scored"] == 13
+    assert stats["with_description"] == 13
+    assert stats["scored"] == 12
     assert stats["unscored"] == 1
-    assert stats["pending_detail"] == 12
+    assert stats["pending_detail"] == 0
     assert stats["score_distribution"] == [
-        (9, 10),
+        (9, 9),
         (8, 1),
         (7, 1),
         (6, 1),
@@ -170,11 +174,11 @@ def test_reset_reflected_immediately(status_db):
 
 def test_employer_exclusion_through_alias(status_db):
     status_db.execute(
-        jobs.update()
-        .where(jobs.c.url == ALIAS)
+        job_sources.update()
+        .where(job_sources.c.source_url == ALIAS)
         .values(employer="Excluded Employer"),
     )
     stats = get_stats(status_db)
     assert stats["excluded_by_employer"] == 1
     assert stats["ready_to_apply"] == 2
-    assert stats["total"] == 14
+    assert stats["total"] == 13

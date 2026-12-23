@@ -57,6 +57,8 @@ gmail = [
 
 simplify = ["mcp>=2.3,<3"]
 screening = ["fastembed>=0.5,<1"]
+
+[dependency-groups]
 dev = [
     "pytest>=7.0",
     "pytest-cov>=7.1.0",

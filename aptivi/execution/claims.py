@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import Connection, and_, func, or_, select
 
+from aptivi.acquisition.requirements import ready_for_scoring
 from aptivi.config import loaders as config_loaders
 from aptivi.config import settings as config_settings
 from aptivi.vacancies.database import pipeline_connection
@@ -54,12 +55,13 @@ def acquire_job(
                 c.application_url,
                 c.fit_score,
                 c.location,
-                c.full_description,
+                c.description,
                 c.apply_status,
                 c.last_attempted_at,
             )
             .where(
                 c.applied_at.is_(None),
+                ready_for_scoring(c),
                 func.unique_application_candidate(
                     c.url,
                     c.application_url,
@@ -267,8 +269,6 @@ def ats_provider(
     url: str | None,
     application_url: str | None = None,
 ) -> str:
-    """Group by actual application destination, not discovery source."""
-
     try:
         parsed = urlsplit(application_url or url or "")
         host = (parsed.hostname or "").casefold().rstrip(".")

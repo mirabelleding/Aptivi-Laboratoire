@@ -7,6 +7,7 @@ from pathlib import Path
 from rich.console import Console
 from sqlalchemy import func, select
 
+from aptivi.acquisition.requirements import ready_for_scoring
 from aptivi.config.paths import APP_DIR
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.fit import with_fit_score
@@ -42,7 +43,7 @@ def generate_dashboard(output_path: str | None = None) -> str:
             select(
                 count,
                 count.filter(
-                    c.full_description.is_not(None),
+                    ready_for_scoring(c),
                     c.application_url.is_not(None),
                 ),
                 count.filter(
@@ -99,7 +100,7 @@ def generate_dashboard(output_path: str | None = None) -> str:
                 c.location,
                 c.site,
                 c.strategy,
-                c.full_description,
+                c.description,
                 c.application_url,
                 c.detail_error,
                 c.fit_score,
@@ -222,12 +223,12 @@ def generate_dashboard(output_path: str | None = None) -> str:
             else ""
         )
 
-        desc_preview = escape(j["full_description"] or "")[:300]
-        full_desc_html = escape(j["full_description"] or "").replace(
+        desc_preview = escape(j["description"] or "")[:300]
+        full_desc_html = escape(j["description"] or "").replace(
             "\n",
             "<br>",
         )
-        desc_len = len(j["full_description"] or "")
+        desc_len = len(j["description"] or "")
 
         meta_parts = []
         meta_parts.append(
@@ -260,7 +261,7 @@ def generate_dashboard(output_path: str | None = None) -> str:
           {f'<div class="keywords-row">{escape(keywords)}</div>' if keywords else ''}
           {f'<div class="reasoning-row">{escape(reasoning)}</div>' if reasoning else ''}
           <p class="desc-preview">{desc_preview}...</p>
-          {"<details class='full-desc-details'><summary class='expand-btn'>Full Description (" + f'{desc_len:,}' + " chars)</summary><div class='full-desc'>" + full_desc_html + "</div></details>" if j["full_description"] else ""}
+          {"<details class='full-desc-details'><summary class='expand-btn'>Full Description (" + f'{desc_len:,}' + " chars)</summary><div class='full-desc'>" + full_desc_html + "</div></details>" if j["description"] else ""}
           <div class="card-footer">{apply_html}</div>
         </div>"""
 

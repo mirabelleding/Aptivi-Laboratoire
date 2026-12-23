@@ -6,12 +6,17 @@ from sqlite3 import Connection as SQLiteConnection
 from alchemy_reflection import Database
 from sqlalchemy import URL, Connection, event
 
+from aptivi.acquisition.requirements import valid_destination
 from aptivi.config.paths import PIPELINE_DB_PATH
 from aptivi.runtime.security import private_directory
 from aptivi.vacancies.schema import initialize_schema
 
 
 def _configure_connection(conn: SQLiteConnection, _) -> None:
+    conn.create_function(
+        "valid_application_destination", 1, valid_destination,
+        deterministic=True,
+    )
     cursor = conn.cursor()
 
     try:
@@ -25,8 +30,6 @@ def _configure_connection(conn: SQLiteConnection, _) -> None:
 def open_pipeline_database(
     path: Path | str | None = None,
 ) -> Database:
-    """Create or open the relational database; the caller owns its engine."""
-
     if path is None:
         path = PIPELINE_DB_PATH
         private_directory(path.parent)
@@ -72,7 +75,6 @@ def open_pipeline_database(
 def pipeline_connection(
     path: Path | str | None = None,
 ) -> Iterator[Connection]:
-    """Open a pipeline connection; callers own transactions."""
     db = open_pipeline_database(path)
 
     try:

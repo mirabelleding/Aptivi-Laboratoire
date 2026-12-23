@@ -4,11 +4,11 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
+from aptivi.acquisition.discovery import workday
+from aptivi.acquisition.discovery.ats import greenhouse
+from aptivi.acquisition.discovery.ats.crawler import run_ats_crawl
+from aptivi.acquisition.enrichment import crawler, resolution
 from aptivi.config import loaders
-from aptivi.discovery import workday
-from aptivi.discovery.ats import greenhouse
-from aptivi.discovery.ats.crawler import run_ats_crawl
-from aptivi.enrichment import crawler, resolution
 from aptivi.pipeline import runner
 from aptivi.vacancies import database as _database
 from aptivi.vacancies import scoring
@@ -32,7 +32,7 @@ def database(tmp_path, monkeypatch):
 
 def test_workday_enrichment_recovery(database):
     job = {
-        "apply_url": "https://example.org/job",
+        "apply_url": "https://example.org/job/123",
         "title": "Engineer",
         "employer_name": "Acme",
         "detail_error": "HTTP 429",
@@ -52,7 +52,7 @@ def test_workday_enrichment_recovery(database):
             [
                 {
                     **job,
-                    "full_description": description,
+                    "description": description,
                 },
             ],
             {},
@@ -63,7 +63,7 @@ def test_workday_enrichment_recovery(database):
             select(job_state),
         ).mappings().one()
 
-        assert row["full_description"] == description
+        assert row["description"] == description
         assert row["detail_error"] is None
         assert row["detail_scraped_at"] is not None
 
@@ -72,7 +72,7 @@ def test_workday_enrichment_recovery(database):
             [
                 {
                     **job,
-                    "full_description": "Changed. " * 40,
+                    "description": "Changed. " * 40,
                 },
             ],
             {},
@@ -80,7 +80,7 @@ def test_workday_enrichment_recovery(database):
         ) == (0, 1)
 
         assert conn.scalar(
-            select(enrichment.c.full_description)
+            select(jobs.c.description)
         ) == description
 
 
@@ -88,12 +88,12 @@ def test_jobspy_stores_stage_rows(database):
     pytest.importorskip("jobspy")
     import pandas as pd
 
-    from aptivi.discovery.jobspy import store_jobspy_results
+    from aptivi.acquisition.discovery.jobspy import store_jobspy_results
 
     records = pd.DataFrame([
         {
-            "job_url": "https://example.org/job",
-            "job_url_direct": "https://example.org/apply",
+            "job_url": "https://example.org/job/123",
+            "job_url_direct": "https://example.org/apply/123",
             "title": "Engineer",
             "company": "Acme",
             "description": "Detailed description. " * 20,
@@ -108,7 +108,7 @@ def test_jobspy_stores_stage_rows(database):
             select(job_state),
         ).mappings().one()
 
-        assert row["full_description"] == records.iloc[0]["description"]
+        assert row["description"] == records.iloc[0]["description"]
         assert row["application_url"] == records.iloc[0]["job_url_direct"]
         assert row["detail_scraped_at"] is not None
 
@@ -123,13 +123,13 @@ def test_url_resolution_keeps_job_id(database, monkeypatch):
         with conn.begin():
             job_id = conn.execute(
                 jobs.insert()
-                .values(url="/job", site="board"),
+                .values(url="/job/123", site="board"),
             ).inserted_primary_key[0]
             conn.execute(
                 enrichment.insert()
                 .values(
                     job_id=job_id,
-                    application_url="/apply",
+                    application_url="/apply/123",
                 ),
             )
 
@@ -148,8 +148,8 @@ def test_url_resolution_keeps_job_id(database, monkeypatch):
         ).mappings().one()
 
         assert row["job_id"] == job_id
-        assert row["url"] == "https://example.org/job"
-        assert row["application_url"] == "https://example.org/apply"
+        assert row["url"] == "https://example.org/job/123"
+        assert row["application_url"] == "https://example.org/apply/123"
         assert row["suitability_score"] == 8
 
 
@@ -184,7 +184,7 @@ def test_preparation_pipeline(database, monkeypatch, stream):
                     "application_url": url,
                     "title": "Engineer",
                     "location": "Toronto",
-                    "full_description": None,
+                    "description": None,
                 },
             ],
             employers={"acme": {"name": "Acme"}},
@@ -219,7 +219,7 @@ def test_preparation_pipeline(database, monkeypatch, stream):
         "scrape_detail_page",
         lambda *args: {
             "status": "ok",
-            "full_description": "Description",
+            "description": "Description",
             "application_url": url,
             "tier_used": 1,
         },
@@ -245,7 +245,7 @@ def test_preparation_pipeline(database, monkeypatch, stream):
     )
 
     assert result["errors"] == {}
-    assert [stage["status"] for stage in result["stages"]] == ["ok"] * 3
+    assert [stage["status"] for stage in result["stages"]] == ["ok"] * 2
 
     with pipeline_connection(database) as conn:
         row = conn.execute(
@@ -253,7 +253,7 @@ def test_preparation_pipeline(database, monkeypatch, stream):
         ).mappings().one()
 
         assert row["url"] == url
-        assert row["full_description"] == "Description"
+        assert row["description"] == "Description"
         assert row["suitability_score"] == 8
         assert row["apply_attempts"] == 0
 

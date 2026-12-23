@@ -16,20 +16,22 @@ aptivi doctor --check-boards    # Check public ATS employer boards
 
 ```bash
 aptivi run                         # Execute all preparation stages
-aptivi run discover enrich score   # Execute selected stages
+aptivi run acquire score   # Execute selected stages
 aptivi run --dry-run               # Preview stages without database or provider access
 ```
 
-Available stages: `discover`, `enrich`, `score`.
+Available preparation stages: `acquire`, `score`.
+Acquisition encompasses discovery, conditional enrichment and deduplication.
+The former `discover` and `enrich` stage names are no longer accepted.
 
 #### Discovery Providers
 
 ```bash
 # Select a single discovery provider
-aptivi run discover --source greenhouse
+aptivi run acquire --source greenhouse
 
 # Select multiple discovery providers
-aptivi run discover --source greenhouse --source lever --source ashby
+aptivi run acquire --source greenhouse --source lever --source ashby
 ```
 
 Available discovery sources: `jobspy`, `workday`, `greenhouse`,
@@ -50,7 +52,7 @@ aptivi run --workers 4   # Shared worker count, subject to discovery cap
 aptivi run --stream      # Execute stages concurrently
 
 # Configure discovery and enrichment concurrency independently
-aptivi run discover enrich score \
+aptivi run acquire score \
     --discovery-workers 2 \
     --enrichment-workers 4
 ```

@@ -51,6 +51,7 @@ def seed_job(pipeline_db):
                 .values(
                     url=url,
                     title=title,
+                    description="Synthetic job",
                     site=site,
                     employer=employer,
                 )
@@ -61,7 +62,7 @@ def seed_job(pipeline_db):
                 enrichment.insert()
                 .values(
                     job_id=job_id,
-                    full_description="Synthetic job",
+                    description_complete=1,
                     application_url=application_url or url,
                 ),
             )
