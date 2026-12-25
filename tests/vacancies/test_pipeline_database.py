@@ -1,11 +1,15 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import pytest
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError
 
 from aptivi.vacancies.database import (
     open_pipeline_database,
+    pipeline_connection,
 )
-from aptivi.vacancies.schema import jobs, scores
+from aptivi.vacancies.schema import jobs, metadata, scores
 
 
 def test_pipeline_database_connection(tmp_path):
@@ -60,3 +64,37 @@ def test_pipeline_database_connection(tmp_path):
 
     finally:
         db.dispose()
+
+
+def test_concurrent_database_bootstrap(tmp_path):
+    path = tmp_path / "pipeline.db"
+    start = Barrier(4)
+
+    def connect(_: int) -> None:
+        start.wait(timeout=5)
+
+        with pipeline_connection(path) as conn:
+            assert conn.exec_driver_sql(
+                "PRAGMA journal_mode",
+            ).scalar_one() == "wal"
+            assert set(metadata.tables).issubset(
+                inspect(conn).get_table_names(),
+            )
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(connect, range(4)))
+
+
+def test_initialized_database_opens_during_write(tmp_path):
+    path = tmp_path / "pipeline.db"
+
+    with pipeline_connection(path) as writer, writer.begin():
+        writer.exec_driver_sql("BEGIN IMMEDIATE")
+        writer.execute(jobs.insert().values(url="uncommitted"))
+
+        # Connecting to an existing database must not reserve a writer.
+        with pipeline_connection(path) as reader:
+            assert reader.scalar(select(jobs.c.url)) is None
+
+    with pipeline_connection(path) as conn:
+        assert conn.scalar(select(jobs.c.url)) == "uncommitted"

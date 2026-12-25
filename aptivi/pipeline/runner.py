@@ -19,7 +19,10 @@ from aptivi.pipeline.stages import (
     STAGE_ORDER,
     _resolve_stages,
 )
-from aptivi.vacancies.database import pipeline_connection
+from aptivi.vacancies.database import (
+    open_pipeline_database,
+    pipeline_connection,
+)
 
 log = logging.getLogger(__name__)
 console = Console()
@@ -530,6 +533,7 @@ def run_pipeline(
     from aptivi.runtime.rate_limit import configure_discovery
 
     configure_discovery(search)
+    open_pipeline_database().dispose()
 
     # Execute
     if stream:

@@ -1,15 +1,21 @@
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from sqlite3 import SQLITE_BUSY, SQLITE_LOCKED
 from sqlite3 import Connection as SQLiteConnection
 
 from alchemy_reflection import Database
-from sqlalchemy import URL, Connection, event
+from sqlalchemy import URL, Connection, event, inspect
+from sqlalchemy.exc import OperationalError
 
 from aptivi.acquisition.requirements import valid_destination
 from aptivi.config.paths import PIPELINE_DB_PATH
 from aptivi.runtime.security import private_directory
-from aptivi.vacancies.schema import initialize_schema
+from aptivi.vacancies.schema import initialize_schema, metadata
+
+_BUSY_TIMEOUT_MS = 10_000
+_BOOTSTRAP_RETRY_INTERVAL = 0.05
 
 
 def _configure_connection(conn: SQLiteConnection, _) -> None:
@@ -21,10 +27,57 @@ def _configure_connection(conn: SQLiteConnection, _) -> None:
 
     try:
         cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.execute("PRAGMA busy_timeout=10000")
+        cursor.execute(f"PRAGMA busy_timeout={_BUSY_TIMEOUT_MS}")
 
     finally:
         cursor.close()
+
+
+def _bootstrap_database(db: Database) -> None:
+    deadline = time.monotonic() + _BUSY_TIMEOUT_MS / 1_000
+
+    while True:
+        try:
+            with db.engine.connect() as conn:
+                mode = conn.exec_driver_sql(
+                    "PRAGMA journal_mode",
+                ).scalar_one()
+
+                if mode != "wal":
+                    mode = conn.exec_driver_sql(
+                        "PRAGMA journal_mode=WAL",
+                    ).scalar_one()
+
+                    if mode != "wal":
+                        raise RuntimeError(
+                            "Could not enable SQLite WAL mode",
+                        )
+
+                if set(metadata.tables).issubset(
+                    inspect(conn).get_table_names(),
+                ):
+                    return
+
+                conn.commit()
+
+                with conn.begin():
+                    conn.exec_driver_sql("BEGIN IMMEDIATE")
+                    initialize_schema(conn)
+
+            return
+
+        except OperationalError as exc:
+            # WAL transitions can return SQLITE_BUSY before busy_timeout.
+            code = getattr(exc.orig, "sqlite_errorcode", 0) or 0
+            remaining = deadline - time.monotonic()
+
+            if (
+                (code & 0xFF) not in {SQLITE_BUSY, SQLITE_LOCKED}
+                or remaining <= 0
+            ):
+                raise
+
+            time.sleep(min(_BOOTSTRAP_RETRY_INTERVAL, remaining))
 
 
 def open_pipeline_database(
@@ -55,14 +108,7 @@ def open_pipeline_database(
     )
 
     try:
-        with db.engine.connect() as conn:
-            conn.exec_driver_sql(
-                "PRAGMA journal_mode=WAL"
-            ).scalar_one()
-
-        with db.engine.begin() as conn:
-            conn.exec_driver_sql("BEGIN IMMEDIATE")
-            initialize_schema(conn)
+        _bootstrap_database(db)
 
     except BaseException:
         db.dispose()
