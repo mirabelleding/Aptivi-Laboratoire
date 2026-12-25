@@ -1,28 +1,3 @@
-# Runtime artifacts
-*.db
-*.db-wal
-*.db-shm
-*.db-journal
-tailored_resumes/
-cover_letters/
-chrome-workers/
-apply-workers/
-apply_logs/
-reviews/
-learning/KNOWLEDGE.md
-learning/MEMORY.md
-learning/OPEN_ISSUES.md
-gmail/token.json
-gmail/credentials.json
-logs/
-.coverage
-.coverage.*
-htmlcov/
-coverage.xml
-
-# MCP configs (per-machine)
-.mcp*.json
-
 # Python
 __pycache__/
 *.py[cod]
@@ -45,11 +20,15 @@ build/
 .DS_Store
 Thumbs.db
 
-# Claude Code
-.claude/
+# Testing
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
 
-# Playwright
+# Playwright MCP
 .playwright-mcp/
+.mcp*.json
 
 # MI77-LAB
 lab/
