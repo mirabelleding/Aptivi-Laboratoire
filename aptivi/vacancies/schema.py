@@ -127,12 +127,14 @@ job_sources = Table(
     Column("merged_state", JSON),
 )
 
-staging_jobs = Table(
-    "staging_jobs",
+identity_holds = Table(
+    "identity_holds",
     metadata,
     Column("source_url", Text, primary_key=True),
     Column("record", JSON, nullable=False),
-    Column("error", Text),
+    Column("reason", Text, nullable=False),
+    Column("first_held_at", Text),
+    Column("last_attempted_at", Text),
 )
 
 ats_board_health = Table(
@@ -184,5 +186,4 @@ job_state = (
 
 
 def initialize_schema(conn: Connection) -> None:
-    """Create missing tables within a caller-owned transaction."""
     metadata.create_all(conn)

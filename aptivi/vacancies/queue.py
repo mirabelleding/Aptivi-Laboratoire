@@ -2,7 +2,12 @@ from sqlalchemy import Connection, Subquery, or_, select
 
 from aptivi.vacancies.canonical import url_key
 from aptivi.vacancies.exclusions import EmployerExclusions
-from aptivi.vacancies.schema import job_sources, job_state, jobs, staging_jobs
+from aptivi.vacancies.schema import (
+    identity_holds,
+    job_sources,
+    job_state,
+    jobs,
+)
 
 
 def prepare_work_queue(
@@ -18,8 +23,8 @@ def prepare_work_queue(
     if not include_identity_holds:
         held = (
             select(1)
-            .select_from(staging_jobs)
-            .where(staging_jobs.c.source_url == job_state.c.url)
+            .select_from(identity_holds)
+            .where(identity_holds.c.source_url == job_state.c.url)
             .correlate(job_state)
             .exists()
         )
@@ -27,8 +32,8 @@ def prepare_work_queue(
             select(1)
             .select_from(job_sources)
             .join(
-                staging_jobs,
-                staging_jobs.c.source_url == job_sources.c.source_url,
+                identity_holds,
+                identity_holds.c.source_url == job_sources.c.source_url,
             )
             .where(job_sources.c.job_id == job_state.c.job_id)
             .correlate(job_state)

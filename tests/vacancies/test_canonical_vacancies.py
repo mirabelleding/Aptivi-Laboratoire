@@ -1,20 +1,20 @@
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 
 from aptivi.vacancies.canonical import url_key
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.queue import prepare_work_queue, resolve_target
 from aptivi.vacancies.reconciliation import (
     reconcile_batch,
-    retry_staging,
+    retry_identity_holds,
 )
 from aptivi.vacancies.schema import (
     applications,
+    identity_holds,
     job_sources,
     job_state,
     jobs,
     scores,
-    staging_jobs,
 )
 
 DIRECT = "https://job-boards.greenhouse.io/acme/jobs/123"
@@ -43,7 +43,7 @@ def test_batch_reconciliation(pipeline_db):
 
         assert count(conn, jobs) == 1
         assert count(conn, job_sources) == 2
-        assert count(conn, staging_jobs) == 0
+        assert count(conn, identity_holds) == 0
         assert resolve_target(conn, DIRECT) == ALIAS
         row = conn.execute(select(job_state)).mappings().one()
         assert row["description"] == "Short job"
@@ -93,9 +93,9 @@ def test_active_application_defers_merge(pipeline_db):
         )
         assert reconcile_batch(conn, [record(ALIAS, DIRECT)]) == (0, 0)
         assert count(conn, jobs) == 2
-        assert retry_staging(conn) == 1
+        assert retry_identity_holds(conn) == 1
         conn.execute(applications.update().values(apply_status="needs_review"))
-        assert retry_staging(conn) == 0
+        assert retry_identity_holds(conn) == 0
         assert count(conn, jobs) == 1
 
 
@@ -106,8 +106,8 @@ def test_conflicting_ats_ids_are_not_merged(pipeline_db):
         reconcile_batch(conn, [record(DIRECT, DIRECT), record(other, other)])
         assert reconcile_batch(conn, [record(DIRECT, other)]) == (0, 0)
         assert count(conn, jobs) == 2
-        assert count(conn, staging_jobs) == 1
-        assert retry_staging(conn) == 1
+        assert count(conn, identity_holds) == 1
+        assert retry_identity_holds(conn) == 1
 
 
 def test_no_fuzzy_merging_or_generic_destination(pipeline_db):
@@ -142,7 +142,7 @@ def test_batch_respects_transaction(pipeline_db):
     with pipeline_connection() as conn:
         assert count(conn, jobs) == 0
         assert count(conn, job_sources) == 0
-        assert count(conn, staging_jobs) == 0
+        assert count(conn, identity_holds) == 0
 
 
 def test_repeated_source_retains_complete_fields(pipeline_db):
@@ -172,5 +172,54 @@ def test_conflicting_batch_holds_source(pipeline_db):
             conn,
             [record(ALIAS, DIRECT), record(ALIAS, DIRECT.replace("123", "456"))],
         )
-        assert count(conn, staging_jobs) == 1
+        assert count(conn, identity_holds) == 1
         assert count(conn, prepare_work_queue(conn)) == 0
+
+
+def test_successful_batch_does_not_write_identity_holds(pipeline_db):
+    commands = []
+
+    with pipeline_connection() as conn, conn.begin():
+        event.listen(
+            conn,
+            "before_cursor_execute",
+            lambda _, __, stmt, *args: commands.append(stmt),
+        )
+        reconcile_batch(conn, [record(DIRECT, DIRECT)])
+        reconcile_batch(conn, [record(ALIAS, DIRECT)])
+
+    assert not any(
+        "identity_holds" in stmt
+        and stmt.split()[0].upper() in {"INSERT", "UPDATE", "DELETE"}
+        for stmt in commands
+    )
+
+
+def test_hold_lifecycle_preserves_first_attempt(pipeline_db):
+    with pipeline_connection() as conn, conn.begin():
+        reconcile_batch(conn, [record(ALIAS, DIRECT)])
+        reconcile_batch(conn, [
+            record(ALIAS, DIRECT),
+            record(ALIAS, DIRECT.replace("123", "456")),
+        ])
+        first = conn.execute(select(identity_holds)).mappings().one()
+        assert first["reason"] == (
+            "conflicting destinations in acquisition batch"
+        )
+        assert first["record"]["identity_evidence"] == [
+            DIRECT, DIRECT.replace("123", "456"),
+        ]
+
+        reconcile_batch(conn, [
+            record(ALIAS, DIRECT),
+            record(ALIAS, DIRECT.replace("123", "789")),
+        ])
+        second = conn.execute(select(identity_holds)).mappings().one()
+        assert second["first_held_at"] == first["first_held_at"]
+        assert (
+            second["last_attempted_at"] >= first["last_attempted_at"]
+        )
+
+        reconcile_batch(conn, [record(ALIAS, DIRECT)])
+        assert count(conn, identity_holds) == 0
+        assert count(conn, prepare_work_queue(conn)) == 1

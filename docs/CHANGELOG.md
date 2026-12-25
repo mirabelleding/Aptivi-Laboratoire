@@ -20,14 +20,15 @@ introduced throughout the Laboratoire's development.
 - Consolidated shared networking, subprocess management, and LLM response parsing infrastructure.
 - Introduced strict nested Pydantic configuration validation.
 
-### Vacancy Intelligence
+### Vacancy Acquisition and Assessment
 
-- Expanded public ATS discovery, geographic filtering, and posting freshness tracking.
+- Expanded public ATS discovery, geographic filtering and vacancy availability tracking.
 - Consolidated discovery and conditional enrichment into vacancy acquisition.
-- Replaced canonical-index reconstruction with transactional identity reconciliation, physical vacancy deduplication, and indexed source provenance.
-- Consolidated vacancy descriptions into one persisted field with explicit completeness tracking.
+- Implemented transactional identity reconciliation, physical vacancy deduplication, indexed source provenance and persistent identity holds.
+- Consolidated vacancy description storage with explicit completeness tracking.
 - Introduced employer-level exclusions and reversible preferences.
-- Implemented bidirectional job-fit evaluation, separating suitability from desirability through configurable weighted aggregation.
+- Implemented independent suitability and desirability assessments with configurable weighted aggregation.
+- Introduced run-scoped reporting of acquisition, reconciliation, enrichment and scoring results.
 
 ### Persistent Knowledge and Semantic Retrieval
 

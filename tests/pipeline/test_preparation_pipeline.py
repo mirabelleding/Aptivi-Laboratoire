@@ -154,7 +154,7 @@ def test_url_resolution_keeps_job_id(database, monkeypatch):
 
 
 @pytest.mark.parametrize("stream", [False, True])
-def test_preparation_pipeline(database, monkeypatch, stream):
+def test_preparation_pipeline(database, monkeypatch, stream, capsys):
     search = {
         "queries": [
             {
@@ -175,7 +175,7 @@ def test_preparation_pipeline(database, monkeypatch, stream):
 
     url = "https://boards.greenhouse.io/acme/jobs/123"
 
-    def discover(workers, stop_event=None):
+    def discover(workers, stop_event=None, metrics=None):
         return run_ats_crawl(
             "greenhouse",
             lambda *args: [
@@ -190,6 +190,8 @@ def test_preparation_pipeline(database, monkeypatch, stream):
             employers={"acme": {"name": "Acme"}},
             workers=workers,
             search=search,
+            metrics=metrics,
+            stop_event=stop_event,
         )
 
     monkeypatch.setattr(
@@ -246,6 +248,19 @@ def test_preparation_pipeline(database, monkeypatch, stream):
 
     assert result["errors"] == {}
     assert [stage["status"] for stage in result["stages"]] == ["ok"] * 2
+    acquire, score_result = result["stages"]
+    assert acquire["result"]["discovery"] == {
+        "discovered": 1,
+        "source_urls": 1,
+        "unique": 1,
+        "new_inserts": 1,
+        "existing_matches": 0,
+    }
+    assert score_result["result"]["scored"] == 1
+    output = capsys.readouterr().out
+    assert "Acquisition — current run" in output
+    assert "Scoring — current run" in output
+    assert "DB Final State" not in output
 
     with pipeline_connection(database) as conn:
         row = conn.execute(

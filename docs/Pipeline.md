@@ -24,14 +24,19 @@ than successful.
 |---|---|
 | `jobs` | One resolved vacancy per known identity; one description field |
 | `job_sources` | Observed source and destination URLs, indexed identities, source metadata and merged historical assessments/outcomes |
-| `staging_jobs` | Transactional acquisition batches and records whose identity cannot yet be reconciled |
+| `identity_holds` | Unresolved source observations, hold reasons and reconciliation attempt timestamps |
 | `enrichment` | Application destination, description completeness, detail attempt and status |
 | `scores` | Component assessments |
 | `applications` | Application claims and outcomes |
 
 The `job_state` projection joins the persisted vacancy and its stage state.
-Acquisition resolves strong identifiers against the indexed source records and performs merges before committing each batch. Resolved staging records are removed in the same transaction. Conflicting or actively claimed identities remain staged;
-active-claim holds are retried during subsequent acquisition runs.
+Acquisition deduplicates each normalized batch by source URL in memory and
+resolves strong identifiers against indexed source records in a writer
+transaction. Successfully reconciled observations are persisted directly in
+`jobs` and `job_sources`. Only unresolved observations are written to
+`identity_holds`; they retain their payload and reason for review or retry.
+Successful reconciliation removes an existing hold in the same transaction.
+Merges blocked by an active application claim are retried during acquisition.
 
 ### 1. Acquire
 
@@ -45,7 +50,7 @@ conditional detail retrieval.
 
 ```mermaid
 flowchart TD
-    D[Discover postings] --> S[Stage normalized batch]
+    D[Discover postings] --> S[Deduplicate normalized batch in memory]
     S --> I[Reconcile known source and destination identities]
     I --> V{Description complete and destination available?}
     V -->|Yes| P[Publish eligible vacancy]
@@ -55,7 +60,7 @@ flowchart TD
     R --> V2{Required fields resolved?}
     V2 -->|Yes| P
     V2 -->|No| F[Retain pending or unavailable status]
-    I -->|Ambiguous identity| H[Hold in staging]
+    I -->|Ambiguous identity| H[Persist identity hold]
     R -->|Ambiguous identity| H
     P --> Score[Score]
 ```

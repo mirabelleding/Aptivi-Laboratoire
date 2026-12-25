@@ -19,6 +19,11 @@ from aptivi.runtime.rate_limit import (
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.employers import employer_name
 from aptivi.vacancies.exclusions import EmployerExclusions
+from aptivi.vacancies.observations import (
+    DiscoveryBatch,
+    DiscoveryRun,
+    discovery_transaction,
+)
 from aptivi.vacancies.reconciliation import reconcile_batch
 from aptivi.vacancies.repository import remember_employer
 from aptivi.vacancies.schema import job_state, jobs
@@ -129,6 +134,7 @@ def store_jobspy_results(
     search_cfg: dict | None = None,
     *,
     diagnostics: dict | None = None,
+    batch: DiscoveryBatch | None = None,
 ) -> tuple[int, int]:
     """Store JobSpy DataFrame results into the DB. Returns (new, existing)."""
     now = datetime.now(timezone.utc).isoformat()
@@ -254,7 +260,7 @@ def store_jobspy_results(
             "employer": company,
         })
 
-    return reconcile_batch(conn, records)
+    return reconcile_batch(conn, records, batch=batch)
 
 
 # -- Single search execution -------------------------------------------------
@@ -270,6 +276,7 @@ def _run_one_search(
     glassdoor_map: dict,
     search_cfg: dict | None = None,
     stop_event: Event | None = None,
+    metrics: DiscoveryRun | None = None,
 ) -> dict:
     """Run a single search query and store results in DB."""
     s = search
@@ -390,13 +397,14 @@ def _run_one_search(
     before = len(df)
     diagnostics = {"filtered": 0}
 
-    with conn.begin():
+    with discovery_transaction(conn, metrics) as batch:
         new, existing = store_jobspy_results(
             conn,
             df,
             s["query"],
             search_cfg=search_cfg,
             diagnostics=diagnostics,
+            batch=batch,
         )
 
     filtered = diagnostics["filtered"]
@@ -546,6 +554,7 @@ def _full_crawl(
     hours_old: int = 72,
     proxy: str | None = None,
     stop_event: Event | None = None,
+    metrics: DiscoveryRun | None = None,
 ) -> dict:
     """Run all search queries from search config across all locations."""
 
@@ -616,6 +625,7 @@ def _full_crawl(
                 glassdoor_map,
                 search_cfg=search_cfg,
                 stop_event=stop_event,
+                metrics=metrics,
             )
             completed += 1
             total_new += result["new"]
@@ -665,6 +675,7 @@ def _full_crawl(
 def run_discovery(
     cfg: dict | None = None,
     stop_event: Event | None = None,
+    metrics: DiscoveryRun | None = None,
 ) -> dict:
     """Main entry point for JobSpy-based job discovery.
 
@@ -726,4 +737,5 @@ def run_discovery(
         hours_old=hours_old,
         proxy=proxy,
         stop_event=stop_event,
+        metrics=metrics,
     )

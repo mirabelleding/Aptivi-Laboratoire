@@ -6,6 +6,8 @@ from threading import Event
 
 from rich.console import Console
 
+from aptivi.vacancies.observations import DiscoveryRun
+
 log = logging.getLogger(__name__)
 console = Console()
 
@@ -14,6 +16,7 @@ def discover(
     workers: int = 1,
     sources: list[str] | None = None,
     stop_event: Event | None = None,
+    metrics: DiscoveryRun | None = None,
 ) -> dict:
     from importlib import import_module
 
@@ -67,6 +70,9 @@ def discover(
             if stop_event is not None:
                 kwargs["stop_event"] = stop_event
 
+            if metrics is not None:
+                kwargs["metrics"] = metrics
+
             result = runner(**kwargs)
 
             results.append(
@@ -103,13 +109,15 @@ def run_acquisition(
     """Resolve discovered identities before retrieving missing fields."""
     from aptivi.acquisition.enrichment.crawler import run_enrichment
     from aptivi.vacancies.database import pipeline_connection
-    from aptivi.vacancies.reconciliation import retry_staging
+    from aptivi.vacancies.reconciliation import retry_identity_holds
+
+    metrics = DiscoveryRun()
+    hold_attempts: set[str] = set()
 
     with pipeline_connection() as conn, conn.begin():
-        conn.exec_driver_sql("BEGIN IMMEDIATE")
-        retry_staging(conn)
+        retry_identity_holds(conn, hold_attempts)
 
-    result = discover(workers, sources, stop_event)
+    result = discover(workers, sources, stop_event, metrics)
     attempted: set[str] = set()
     totals = dict.fromkeys(
         ("processed", "ok", "partial", "error", "deferred"),
@@ -124,6 +132,7 @@ def run_acquisition(
             attempted=attempted,
             stop_event=stop_event,
             resolve_urls=first_batch,
+            hold_attempts=hold_attempts,
         )
 
         first_batch = False
@@ -136,8 +145,14 @@ def run_acquisition(
 
     with pipeline_connection() as conn, conn.begin():
         conn.exec_driver_sql("BEGIN IMMEDIATE")
-        unresolved = retry_staging(conn)
 
+        if stop_event is None or not stop_event.is_set():
+            retry_identity_holds(conn, hold_attempts)
+
+        summary = metrics.summarize(conn, hold_attempts | attempted)
+
+    unresolved = summary.pop("identity_holds")
+    result["discovery"] = summary
     result["enrichment"] = totals
     result["identity_conflicts"] = unresolved
     errors = totals["partial"] + totals["error"] + totals["deferred"]

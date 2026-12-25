@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import Connection, or_, select
+from sqlalchemy import Connection, func, or_, select
 from sqlalchemy.dialects.sqlite import insert
 
 from aptivi.acquisition.requirements import valid_destination
@@ -11,14 +11,18 @@ from aptivi.vacancies.canonical import (
     candidate_keys,
     url_key,
 )
+from aptivi.vacancies.observations import (
+    DiscoveryBatch,
+    held_source_urls,
+)
 from aptivi.vacancies.schema import (
     applications,
     enrichment,
+    identity_holds,
     job_sources,
     job_state,
     jobs,
     scores,
-    staging_jobs,
 )
 
 
@@ -404,10 +408,18 @@ def merge_jobs(conn: Connection, ids: set[int]) -> int:
         state = {
             key: latest[key]
             for key in (
-                "ats_provider", "ats_board", "ats_job_key",
-                "last_seen_at", "last_checked_at", "closed_at",
-                "ats_missing_count", "is_active", "source_content_hash",
-                "source_updated_at", "posted_at",
+                "ats_provider",
+                "ats_board",
+                "ats_job_key",
+                "last_seen_at",
+                "last_checked_at",
+                "closed_at",
+                "ats_missing_count",
+                "is_active",
+                "source_content_hash",
+                "source_updated_at",
+                "posted_at",
+
             )
         }
         conn.execute(
@@ -526,8 +538,11 @@ def _combine_observations(
 def reconcile_batch(
     conn: Connection,
     records: list[dict],
+    *,
+    batch: DiscoveryBatch | None = None,
+    discovery: bool = True,
 ) -> tuple[int, int]:
-    """Stage and reconcile a bounded batch; retain ambiguous records."""
+    """Reconcile observations; persist only unresolved identities."""
     reserve_writer(conn)
     now = datetime.now(timezone.utc).isoformat()
     observations = {}
@@ -545,56 +560,73 @@ def reconcile_batch(
             else record
         )
 
-    for url, record in observations.items():
-        stmt = insert(staging_jobs).values(
-            source_url=url,
-            record=record,
-            error=record.get("identity_error"),
-        )
-        conn.execute(
-            stmt.on_conflict_do_update(
-                index_elements=[staging_jobs.c.source_url],
-                set_={
-                    "record": record,
-                    "error": record.get("identity_error"),
-                },
-            ),
-        )
-
+    held_urls = held_source_urls(conn, observations)
     new = existing = 0
-    for url, record in observations.items():
-        if record.get("identity_error"):
-            continue
-        try:
-            with conn.begin_nested():
-                _, created = publish_record(conn, record)
 
-        except IdentityConflict as exc:
+    for url, record in observations.items():
+        reason = record.get("identity_error")
+
+        if not reason:
+            try:
+                with conn.begin_nested():
+                    _, created = publish_record(conn, record)
+
+            except IdentityConflict as exc:
+                reason = str(exc)
+
+        if reason:
+            stmt = insert(identity_holds).values(
+                source_url=url,
+                record=record,
+                reason=reason,
+                first_held_at=now,
+                last_attempted_at=now,
+            )
             conn.execute(
-                staging_jobs.update()
-                .where(staging_jobs.c.source_url == url)
-                .values(error=str(exc)),
+                stmt.on_conflict_do_update(
+                    index_elements=[identity_holds.c.source_url],
+                    set_={
+                        "record": record,
+                        "reason": reason,
+                        "last_attempted_at": now,
+                    },
+                ),
             )
             continue
 
-        conn.execute(
-            staging_jobs.delete().where(staging_jobs.c.source_url == url),
-        )
+        if url in held_urls:
+            conn.execute(
+                identity_holds.delete()
+                .where(identity_holds.c.source_url == url),
+            )
+
         new += int(created)
         existing += int(not created)
+
+    if batch is not None:
+        if discovery:
+            batch.discovered += len(records)
+            batch.urls.update(observations)
+            batch.new += new
+            batch.existing += existing
+
+        else:
+            batch.refreshed_urls.update(observations)
 
     return new, existing
 
 
-def retry_staging(conn: Connection) -> int:
+def retry_identity_holds(
+    conn: Connection,
+    attempted: set[str] | None = None,
+) -> int:
     """Retry merges deferred by an active claim; count unresolved records."""
-    from sqlalchemy import func
-
+    reserve_writer(conn)
     rows = list(
         conn.scalars(
-            select(staging_jobs.c.record)
+            select(identity_holds.c.record)
             .where(
-                staging_jobs.c.error
+                identity_holds.c.reason
                 == "vacancy merge deferred during active application",
             ),
         ),
@@ -603,4 +635,9 @@ def retry_staging(conn: Connection) -> int:
     if rows:
         reconcile_batch(conn, rows)
 
-    return conn.scalar(select(func.count()).select_from(staging_jobs))
+        if attempted is not None:
+            attempted.update(row["url"] for row in rows)
+
+    return conn.scalar(
+        select(func.count()).select_from(identity_holds),
+    )

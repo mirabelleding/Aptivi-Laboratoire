@@ -7,6 +7,7 @@ from sqlalchemy import Connection, case, func, select
 from sqlalchemy.dialects.sqlite import insert
 
 from aptivi.vacancies.identity import ats_identity
+from aptivi.vacancies.observations import DiscoveryBatch
 from aptivi.vacancies.reconciliation import (
     IdentityConflict,
     matching_ids,
@@ -134,6 +135,7 @@ def reconcile_snapshot(
     *,
     missing_threshold: int = 2,
     now: str | None = None,
+    batch: DiscoveryBatch | None = None,
 ) -> tuple[int, int]:
     """
     Reconcile a complete board under a caller-owned immediate transaction.
@@ -203,10 +205,13 @@ def reconcile_snapshot(
     new, existing = reconcile_batch(
         conn,
         [record for record in records if record["url"] in match_urls],
+        batch=batch,
     )
     reconcile_batch(
         conn,
         [record for record in records if record["url"] not in match_urls],
+        batch=batch,
+        discovery=False,
     )
     missing = [
         (job_id, count)

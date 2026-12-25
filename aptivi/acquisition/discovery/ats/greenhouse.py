@@ -7,6 +7,7 @@ from aptivi.acquisition.discovery.ats.crawler import (
     run_ats_crawl,
 )
 from aptivi.acquisition.discovery.ats.lifecycle import timestamp
+from aptivi.vacancies.observations import DiscoveryRun
 
 
 def fetch_board(slug: str, meta: dict) -> list[dict]:
@@ -64,6 +65,7 @@ def run_greenhouse_discovery(
     employers: dict | None = None,
     workers: int = 1,
     stop_event: Event | None = None,
+    metrics: DiscoveryRun | None = None,
 ) -> dict:
     return run_ats_crawl(
         "greenhouse",
@@ -71,4 +73,5 @@ def run_greenhouse_discovery(
         employers,
         workers,
         stop_event=stop_event,
+        metrics=metrics,
     )

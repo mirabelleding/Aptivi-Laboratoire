@@ -7,6 +7,7 @@ from aptivi.acquisition.requirements import needs_enrichment, ready_for_scoring
 from aptivi.vacancies.employers import employer_name
 from aptivi.vacancies.exclusions import EmployerExclusions
 from aptivi.vacancies.fit import fit_score_expression, scoring_weights, with_fit_score
+from aptivi.vacancies.observations import DiscoveryBatch
 from aptivi.vacancies.queue import prepare_work_queue
 from aptivi.vacancies.reconciliation import (
     IdentityConflict,
@@ -18,10 +19,10 @@ from aptivi.vacancies.reconciliation import (
 from aptivi.vacancies.schema import (
     applications,
     enrichment,
+    identity_holds,
     job_sources,
     job_state,
     scores,
-    staging_jobs,
 )
 from aptivi.vacancies.schema import (
     jobs as jobs_table,
@@ -78,7 +79,7 @@ def get_stats(
     )
 
     stats["identity_conflicts"] = conn.scalar(
-        select(func.count()).select_from(staging_jobs),
+        select(func.count()).select_from(identity_holds),
     )
     stats["source_records"] = conn.scalar(
         select(func.count()).select_from(job_sources),
@@ -253,6 +254,8 @@ def store_jobs(
     site: str,
     strategy: str,
     search_cfg: dict | None = None,
+    *,
+    batch: DiscoveryBatch | None = None,
 ) -> tuple[int, int]:
     """Store source records; the caller owns the transaction."""
     now = datetime.now(timezone.utc).isoformat()
@@ -286,7 +289,7 @@ def store_jobs(
             ),
         })
 
-    return reconcile_batch(conn, records)
+    return reconcile_batch(conn, records, batch=batch)
 
 
 def get_jobs_by_stage(

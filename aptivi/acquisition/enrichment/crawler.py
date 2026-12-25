@@ -581,6 +581,7 @@ def run_enrichment(
     proxy: dict | None = None,
     stop_event: Event | None = None,
     resolve_urls: bool = True,
+    hold_attempts: set[str] | None = None,
 ) -> dict:
     """Main entry point for detail page enrichment.
 
@@ -603,7 +604,7 @@ def run_enrichment(
     with pipeline_connection() as conn:
         if resolve_urls:
             # URL resolution first
-            url_stats = resolve_all_urls(conn)
+            url_stats = resolve_all_urls(conn, hold_attempts)
             log.info(
                 "URL resolution: %d resolved, %d absolute, %d failed",
                 url_stats["resolved"],

@@ -20,7 +20,6 @@ from aptivi.pipeline.stages import (
     _resolve_stages,
 )
 from aptivi.vacancies.database import pipeline_connection
-from aptivi.vacancies.repository import get_stats
 
 log = logging.getLogger(__name__)
 console = Console()
@@ -61,6 +60,21 @@ class _StageTracker:
             return dict(self._results)
 
 
+def _format_duration(elapsed: float) -> str:
+    elapsed = round(elapsed, 1)
+
+    if elapsed < 60:
+        return f"{elapsed:.1f}s"
+
+    minutes, seconds = divmod(int(elapsed), 60)
+    hours, minutes = divmod(minutes, 60)
+
+    return (
+        (f"{hours}h " if hours else "")
+        + f"{minutes}m {seconds}s"
+    )
+
+
 _STREAM_POLL_INTERVAL = 10
 
 
@@ -96,7 +110,9 @@ def _run_stage_streaming(
             result = runner(**kwargs)
             tracker.mark_done(
                 stage,
-                {"status": "interrupted"} if stop_event.is_set() else result,
+                {**result, "status": "interrupted"}
+                if stop_event.is_set()
+                else result,
             )
 
         except Exception as e:
@@ -109,6 +125,7 @@ def _run_stage_streaming(
     # not be attempted again until the next pipeline execution.
     attempted: set[str] = set()
     stage_errors = 0
+    stage_scored = 0
 
     from aptivi.vacancies.scoring import pending_score_jobs
     kwargs["attempted"] = attempted
@@ -167,9 +184,7 @@ def _run_stage_streaming(
                 result = runner(**kwargs)
                 passes += 1
 
-                if stop_event.is_set():
-                    break
-
+                stage_scored += result.get("scored", 0)
                 stage_errors += result.get("errors", 0)
 
                 if result.get("status", "").startswith("error:"):
@@ -181,6 +196,9 @@ def _run_stage_streaming(
                         },
                     )
                     return
+
+                if stop_event.is_set():
+                    break
 
             except Exception as e:
                 log.error(
@@ -215,6 +233,8 @@ def _run_stage_streaming(
                 else "partial" if stage_errors else "ok"
             ),
             "passes": passes,
+            "scored": stage_scored,
+            "errors": stage_errors,
         },
     )
 
@@ -265,6 +285,7 @@ def _run_sequential(
         except Exception as e:
             elapsed = time.monotonic() - t0
             status = f"error: {e}"
+            result = {}
             log.exception("Stage '%s' crashed", name)
             console.print(f"\n  [red]STAGE FAILED:[/red] {e}")
 
@@ -273,6 +294,7 @@ def _run_sequential(
                 "stage": name,
                 "status": status,
                 "elapsed": elapsed,
+                "result": result if isinstance(result, dict) else {},
             }
         )
 
@@ -405,6 +427,7 @@ def _run_streaming(
                 "stage": name,
                 "status": status,
                 "elapsed": elapsed,
+                "result": r,
             }
         )
 
@@ -508,13 +531,6 @@ def run_pipeline(
 
     configure_discovery(search)
 
-    # Pre-run stats
-    with pipeline_connection() as conn, conn.begin():
-        pre_stats = get_stats(conn)
-    console.print(
-        f"  DB:        {pre_stats['total']} jobs, {pre_stats['pending_detail']} pending enrichment",
-    )
-
     # Execute
     if stream:
         result = _run_streaming(
@@ -532,15 +548,7 @@ def run_pipeline(
             discovery_workers=discovery_workers,
         )
 
-    # Summary table
-    with pipeline_connection() as conn, conn.begin():
-        final = get_stats(conn)
-
-    stage_metrics = {
-        "acquire": "total",
-        "score": "scored",
-    }
-
+    # Stage durations and committed results, not database population deltas.
     console.print(f"\n{'=' * 70}")
     summary = Table(
         Column("Stage", style="bold"),
@@ -553,7 +561,7 @@ def run_pipeline(
     )
 
     for r in result["stages"]:
-        elapsed_str = f"{r['elapsed']:.1f}s"
+        elapsed_str = _format_duration(r["elapsed"])
         status_display = r["status"][:30]
 
         style = (
@@ -562,17 +570,17 @@ def run_pipeline(
             else "indian_red"
         )
 
-        metric = stage_metrics.get(r["stage"])
+        details = r["result"]
         count = (
-            str(final[metric] - pre_stats[metric])
-            if metric
-            else "—"
+            details.get("discovery", {}).get("unique")
+            if r["stage"] == "acquire"
+            else details.get("scored")
         )
 
         summary.add_row(
             r["stage"],
             f"[{style}]{status_display}[/{style}]",
-            count,
+            str(count) if count is not None else "—",
             elapsed_str,
         )
 
@@ -581,25 +589,51 @@ def run_pipeline(
         "Total",
         "",
         "",
-        f"{result['elapsed']:.1f}s",
+        _format_duration(result["elapsed"]),
         style="bold",
     )
     console.print(summary)
 
-    # Final DB stats
-    console.print(
-        "\n  [bold]DB Final State:[/bold]",
-        f"    Unique jobs:    {final['total']}",
-        f"    Source URLs:    {final['source_records']}",
-        f"    Active jobs:    {final['active_vacancies']}",
-        f"    Identity holds: {final['identity_conflicts']}",
-        f"    With desc:      {final['with_description']}",
-        f"    Scored:         {final['scored']}",
-        f"    Ready to apply: {final['ready_to_apply']}",
-        f"    Applied:        {final['applied']}",
-        "=" * 70,
-        "",
-        sep="\n",
-    )
+    for r in result["stages"]:
+        details = r["result"]
+
+        if r["stage"] == "acquire" and "discovery" in details:
+            discovery = details["discovery"]
+            enrichment = details["enrichment"]
+            counts = {
+                "Discovered": discovery["discovered"],
+                "Distinct source URLs": discovery["source_urls"],
+                "Unique vacancies": discovery["unique"],
+                "New vacancy inserts": discovery["new_inserts"],
+                "Matched existing vacancies": discovery["existing_matches"],
+                "Identity holds": details["identity_conflicts"],
+                "Failed discovery ops": details["failed"],
+                "Partial discovery ops": details["partial"],
+            }
+            console.print(
+                "\n  [bold]Acquisition — current run[/bold]",
+                *(
+                    f"    {label + ':':<23} {value}"
+                    for label, value in counts.items()
+                ),
+                "",
+                "    Detail retrieval:",
+                f"      Processed: {enrichment['processed']}",
+                f"      Complete:  {enrichment['ok']}",
+                f"      Partial:   {enrichment['partial']}",
+                f"      Failed:    {enrichment['error']}",
+                f"      Deferred:  {enrichment['deferred']}",
+                sep="\n",
+            )
+
+        elif r["stage"] == "score" and "scored" in details:
+            console.print(
+                "\n  [bold]Scoring — current run[/bold]",
+                f"    Scored: {details['scored']}",
+                f"    Errors: {details['errors']}",
+                sep="\n",
+            )
+
+    console.print("=" * 70, "", sep="\n")
 
     return result

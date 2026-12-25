@@ -95,7 +95,10 @@ def _resolve_source(
     return True
 
 
-def resolve_all_urls(conn: Connection) -> dict:
+def resolve_all_urls(
+    conn: Connection,
+    hold_attempts: set[str] | None = None,
+) -> dict:
     """Resolve relative URLs without deleting application or score history."""
     from sqlalchemy import func
 
@@ -149,6 +152,9 @@ def resolve_all_urls(conn: Connection) -> dict:
                 [{**row, "application_url": new_app}],
             )
             app_resolved += existing
+
+            if hold_attempts is not None:
+                hold_attempts.add(row["url"])
 
     conn.commit()
 

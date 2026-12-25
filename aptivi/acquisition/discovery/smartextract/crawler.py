@@ -30,6 +30,11 @@ from aptivi.llm.parsing import (
     extract_scraping_json as extract_json,
 )
 from aptivi.vacancies.database import pipeline_connection
+from aptivi.vacancies.observations import (
+    DiscoveryBatch,
+    DiscoveryRun,
+    discovery_transaction,
+)
 from aptivi.vacancies.repository import get_stats, store_jobs
 
 log = logging.getLogger(__name__)
@@ -65,6 +70,8 @@ def _store_jobs_filtered(
     strategy: str,
     accept_locs: list[str],
     reject_locs: list[str],
+    *,
+    batch: DiscoveryBatch | None = None,
 ) -> tuple[int, int]:
     accepted = []
     filtered = 0
@@ -100,7 +107,9 @@ def _store_jobs_filtered(
     if filtered:
         log.info("Filtered %d jobs (wrong location)", filtered)
 
-    return store_jobs(conn, accepted, site, strategy, search_cfg)
+    return store_jobs(
+        conn, accepted, site, strategy, search_cfg, batch=batch,
+    )
 
 
 def _run_one_site(name: str, url: str) -> dict:
@@ -407,6 +416,7 @@ def _run_all(
     reject_locs: list[str],
     workers: int = 1,
     stop_event: Event | None = None,
+    metrics: DiscoveryRun | None = None,
 ) -> dict:
     """Run smart extract on all targets.
 
@@ -431,7 +441,7 @@ def _run_all(
             jobs = r.get("jobs", [])
 
             if jobs:
-                with conn.begin():
+                with discovery_transaction(conn, metrics) as batch:
                     new, existing = _store_jobs_filtered(
                         conn,
                         jobs,
@@ -439,6 +449,7 @@ def _run_all(
                         r.get("strategy", "?"),
                         accept_locs,
                         reject_locs,
+                        batch=batch,
                     )
                 total_new += new
                 total_existing += existing
@@ -546,6 +557,7 @@ def run_smart_extract(
     sites: list[dict] | None = None,
     workers: int = 1,
     stop_event: Event | None = None,
+    metrics: DiscoveryRun | None = None,
 ) -> dict:
     """Main entry point for AI-powered smart extraction.
 
@@ -603,4 +615,5 @@ def run_smart_extract(
         reject_locs,
         workers=workers,
         stop_event=stop_event,
+        metrics=metrics,
     )

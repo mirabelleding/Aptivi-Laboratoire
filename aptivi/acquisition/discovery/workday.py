@@ -19,6 +19,11 @@ from aptivi.runtime.rate_limit import budget_for
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.employers import employer_name
 from aptivi.vacancies.exclusions import EmployerExclusions
+from aptivi.vacancies.observations import (
+    DiscoveryBatch,
+    DiscoveryRun,
+    discovery_transaction,
+)
 from aptivi.vacancies.reconciliation import reconcile_batch
 
 log = logging.getLogger(__name__)
@@ -374,6 +379,8 @@ def store_results(
     jobs: list[dict],
     employers: dict,
     search_cfg: dict | None = None,
+    *,
+    batch: DiscoveryBatch | None = None,
 ) -> tuple[int, int]:
     """Store corporate jobs in DB. Returns (new, existing)."""
     now = datetime.now(timezone.utc).isoformat()
@@ -411,7 +418,7 @@ def store_results(
             **({"detail_scraped_at": now} if description else {}),
         })
 
-    return reconcile_batch(conn, records)
+    return reconcile_batch(conn, records, batch=batch)
 
 
 def _process_one(
@@ -423,6 +430,7 @@ def _process_one(
     reject_locs: list[str],
     search_cfg: dict | None = None,
     stop_event: Event | None = None,
+    metrics: DiscoveryRun | None = None,
 ) -> dict:
     """Search one employer, fetch details, store results."""
     emp = employers[employer_key]
@@ -529,12 +537,13 @@ def _process_one(
                 filter_physical=location_filter,
             )
         ]
-        with conn.begin():
+        with discovery_transaction(conn, metrics) as batch:
             new, existing = store_results(
                 conn,
                 jobs,
                 employers,
                 search_cfg,
+                batch=batch,
             )
     log.info(
         "%s: %d new, %d already in DB",
@@ -573,6 +582,7 @@ def scrape_employers(
     workers: int = 1,
     search_cfg: dict | None = None,
     stop_event: Event | None = None,
+    metrics: DiscoveryRun | None = None,
 ) -> dict:
     """Run full scrape: search -> filter -> detail -> store.
 
@@ -625,6 +635,7 @@ def scrape_employers(
                     reject_locs,
                     search_cfg,
                     stop_event,
+                    metrics,
                 ): key
                 for key in valid_keys
             }
@@ -673,6 +684,7 @@ def scrape_employers(
                 reject_locs,
                 search_cfg,
                 stop_event,
+                metrics,
             )
             completed += 1
             total_new += result["new"]
@@ -724,6 +736,7 @@ def run_workday_discovery(
     employers: dict | None = None,
     workers: int = 1,
     stop_event: Event | None = None,
+    metrics: DiscoveryRun | None = None,
 ) -> dict:
     """Main entry point for Workday-based corporate job discovery.
 
@@ -826,6 +839,7 @@ def run_workday_discovery(
             workers=workers,
             search_cfg=search_cfg,
             stop_event=stop_event,
+            metrics=metrics,
         )
         grand_new += result["new"]
         grand_existing += result["existing"]

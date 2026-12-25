@@ -26,6 +26,10 @@ from aptivi.config import paths as config_paths
 from aptivi.runtime.rate_limit import budget_for
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.exclusions import EmployerExclusions
+from aptivi.vacancies.observations import (
+    DiscoveryRun,
+    discovery_transaction,
+)
 from aptivi.vacancies.reconciliation import reconcile_batch
 
 log = logging.getLogger(__name__)
@@ -279,6 +283,7 @@ def run_ats_crawl(
     workers: int = 1,
     search: dict | None = None,
     stop_event: Event | None = None,
+    metrics: DiscoveryRun | None = None,
 ) -> dict:
     search = config_loaders.load_search_config() if search is None else search
 
@@ -391,7 +396,7 @@ def run_ats_crawl(
                                    j,
                                    search.get("ats_max_post_age_hours"),
                                )]
-                    with conn.begin():
+                    with discovery_transaction(conn, metrics) as batch:
                         conn.exec_driver_sql("BEGIN IMMEDIATE")
                         new, existing = reconcile_snapshot(
                             conn,
@@ -404,6 +409,7 @@ def run_ats_crawl(
                                 "ats_missing_threshold",
                                 2,
                             ),
+                            batch=batch,
                         )
                     totals["new"] += new
                     totals["existing"] += existing
