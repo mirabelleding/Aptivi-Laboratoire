@@ -295,7 +295,7 @@ def test_diagnostic_export_omits_password_and_restores_claim(
         "build_prompt",
         build_prompt,
     )
-    path = management.gen_prompt(job["url"], dry_run=True)
+    path = management.export_application_prompt(job["url"], dry_run=True)
 
     assert isinstance(path, Path) and path.parent == tmp_path
     assert (
@@ -314,5 +314,5 @@ def test_diagnostic_export_omits_password_and_restores_claim(
 
     monkeypatch.setattr(management.prompt_mod, "build_prompt", fail)
     with pytest.raises(RuntimeError, match="synthetic build failure"):
-        management.gen_prompt(job["url"])
+        management.export_application_prompt(job["url"])
     assert released == [job, job]

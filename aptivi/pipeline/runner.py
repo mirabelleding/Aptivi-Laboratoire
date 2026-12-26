@@ -78,19 +78,20 @@ def _format_duration(elapsed: float) -> str:
     )
 
 
-_STREAM_POLL_INTERVAL = 10
+_SCORE_POLL_INTERVAL = 10
 
 
-def _run_stage_streaming(
+def _run_stage_concurrent(
     stage: str,
     tracker: _StageTracker,
     stop_event: threading.Event,
-    workers: int = 1,
-    sources: list[str] | None = None,
+    *,
+    discovery_workers: int = 1,
     enrichment_workers: int = 1,
+    sources: list[str] | None = None,
 ) -> None:
     """
-    Run a single stage in streaming mode: loop until upstream done + no work.
+    Run a concurrent stage until upstream completes and pending work is exhausted.
 
     Acquisition runs once, then marks done.
     Scoring polls the database for pending work, runs the batch processor,
@@ -101,7 +102,7 @@ def _run_stage_streaming(
 
     if stage == "acquire":
         kwargs.update(
-            workers=workers,
+            workers=discovery_workers,
             enrichment_workers=enrichment_workers,
             sources=sources,
         )
@@ -143,7 +144,7 @@ def _run_stage_streaming(
             and upstream
             and not tracker.is_done(upstream)
         ):
-            wait_until = time.monotonic() + _STREAM_POLL_INTERVAL
+            wait_until = time.monotonic() + _SCORE_POLL_INTERVAL
 
             while not stop_event.is_set() and not tracker.is_done(upstream):
                 remaining = wait_until - time.monotonic()
@@ -225,7 +226,7 @@ def _run_stage_streaming(
             if upstream_done:
                 break
 
-            if stop_event.wait(timeout=_STREAM_POLL_INTERVAL):
+            if stop_event.wait(timeout=_SCORE_POLL_INTERVAL):
                 break
 
     tracker.mark_done(
@@ -244,11 +245,12 @@ def _run_stage_streaming(
 
 def _run_sequential(
     ordered: list[str],
-    workers: int = 1,
+    *,
+    discovery_workers: int = 1,
+    enrichment_workers: int = 1,
     sources: list[str] | None = None,
-    discovery_workers: int | None = None,
 ) -> dict:
-    """Execute stages one at a time (original behaviour)."""
+    """Execute selected preparation stages sequentially."""
     results: list[dict] = []
     errors: dict[str, str] = {}
     pipeline_start = time.monotonic()
@@ -272,8 +274,8 @@ def _run_sequential(
 
             if name == "acquire":
                 kwargs.update(
-                    workers=discovery_workers or workers,
-                    enrichment_workers=workers,
+                    workers=discovery_workers,
+                    enrichment_workers=enrichment_workers,
                     sources=sources,
                 )
 
@@ -317,21 +319,22 @@ def _run_sequential(
     }
 
 
-def _run_streaming(
+def _run_concurrent(
     ordered: list[str],
-    workers: int = 1,
+    *,
+    discovery_workers: int = 1,
+    enrichment_workers: int = 1,
     sources: list[str] | None = None,
-    discovery_workers: int | None = None,
 ) -> dict:
-    """Execute stages concurrently with DB as conveyor belt."""
+    """Execute preparation stages concurrently using the persisted queue."""
     tracker = _StageTracker()
     stop_event = threading.Event()
     pipeline_start = time.monotonic()
 
     console.print(
-        "\n  [bold cyan]STREAMING MODE[/bold cyan] — stages run concurrently",
+        "\n  [bold cyan]CONCURRENT MODE[/bold cyan] — stages run concurrently",
     )
-    console.print(f"  Poll interval: {_STREAM_POLL_INTERVAL}s\n")
+    console.print(f"  Poll interval: {_SCORE_POLL_INTERVAL}s\n")
 
     # Mark stages NOT in `ordered` as done so downstream doesn't wait for them
     for stage in STAGE_ORDER:
@@ -353,13 +356,13 @@ def _run_streaming(
                 tracker.mark_done(name, {"status": "interrupted"})
                 return
 
-            _run_stage_streaming(
+            _run_stage_concurrent(
                 name,
                 tracker,
                 stop_event,
-                discovery_workers or workers,
-                sources,
-                workers,
+                discovery_workers=discovery_workers,
+                enrichment_workers=enrichment_workers,
+                sources=sources,
             )
 
         except BaseException as exc:
@@ -437,6 +440,9 @@ def _run_streaming(
         if status not in ("ok", "partial", "skipped"):
             errors[name] = status
 
+    if stop_event.is_set() and not errors:
+        errors["pipeline"] = "interrupted"
+
     return {
         "stages": results,
         "errors": errors,
@@ -446,28 +452,24 @@ def _run_streaming(
 
 def run_pipeline(
     stages: list[str] | None = None,
-    dry_run: bool = False,
-    stream: bool = False,
+    concurrent: bool = False,
     workers: int = 1,
     sources: list[str] | None = None,
-    discovery_workers: int | None = None,
-    enrichment_workers: int | None = None,
 ) -> dict:
     """
     Run pipeline stages.
 
     Args:
-        stages: List of stage names, or None / ["all"] for full pipeline.
-        dry_run: If True, preview stages without executing.
-        stream: If True, run stages concurrently (streaming mode).
-        workers: Number of parallel threads for discovery/enrichment stages.
+        stages: Selected preparation stages; defaults to acquisition and scoring.
+        concurrent: Execute preparation stages concurrently.
+        workers: Number of workers for discovery and enrichment.
 
     Returns:
         Dict with keys: stages (list of result dicts), errors (dict), elapsed (float).
     """
     # Resolve stages
     if stages is None:
-        stages = ["all"]
+        stages = list(STAGE_ORDER)
     ordered = _resolve_stages(stages)
 
     from aptivi.config.loaders import load_search_config
@@ -479,55 +481,26 @@ def run_pipeline(
         raise ConfigError("--source requires the acquire stage")
     search = load_search_config()
 
-    if discovery_workers is None:
-        discovery_workers = min(
-            workers,
-            search.get("discovery", {}).get("workers", 1),
-        )
+    if workers < 1:
+        raise ValueError("worker count must be positive")
 
-    enrichment_workers = (
-        workers
-        if enrichment_workers is None
-        else enrichment_workers
-    )
-
-    if min(discovery_workers, enrichment_workers) < 1:
-        raise ValueError("worker counts must be positive")
-
-    # Banner
-    mode = "streaming" if stream else "sequential"
+    mode = "concurrent" if concurrent else "sequential"
     console.print(
         "",
         Panel.fit(
             f"[bold]Aptivi Pipeline[/bold] ({mode})",
             border_style="blue",
         ),
-        f"  Discovery workers:  {discovery_workers}",
-        f"  Enrichment workers: {enrichment_workers}",
         f"  Stages:             {' -> '.join(ordered)}",
         sep="\n",
     )
 
     if "acquire" in ordered:
         console.print(
-            f"  Sources:    {', '.join(validate_sources(sources))}",
+            f"  Workers: {workers}",
+            f"  Sources: {', '.join(validate_sources(sources))}",
+            sep="\n",
         )
-
-    if dry_run:
-        console.print(
-            f"\n  [yellow]DRY RUN[/yellow] — would execute ({mode}):",
-        )
-
-        for name in ordered:
-            meta = STAGE_META[name]
-            console.print(f"    {name:<12s}  {meta['desc']}")
-        console.print("\n  No changes made.")
-
-        return {
-            "stages": [],
-            "errors": {},
-            "elapsed": 0.0,
-        }
 
     initialize_environment()
     from aptivi.runtime.rate_limit import configure_discovery
@@ -536,20 +509,20 @@ def run_pipeline(
     open_pipeline_database().dispose()
 
     # Execute
-    if stream:
-        result = _run_streaming(
+    if concurrent:
+        result = _run_concurrent(
             ordered,
-            workers=enrichment_workers,
+            discovery_workers=workers,
+            enrichment_workers=workers,
             sources=sources,
-            discovery_workers=discovery_workers,
         )
 
     else:
         result = _run_sequential(
             ordered,
-            workers=enrichment_workers,
+            discovery_workers=workers,
+            enrichment_workers=workers,
             sources=sources,
-            discovery_workers=discovery_workers,
         )
 
     # Stage durations and committed results, not database population deltas.

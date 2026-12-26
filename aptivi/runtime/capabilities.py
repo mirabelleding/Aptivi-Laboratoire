@@ -17,9 +17,9 @@ TIER_LABELS = {
 }
 
 TIER_COMMANDS: dict[int, list[str]] = {
-    1: ["init", "run acquire", "status", "dashboard"],
-    2: ["run score", "run"],
-    3: ["apply"],
+    1: ["init", "acquire", "status", "dashboard"],
+    2: ["score", "pipe acquire score"],
+    3: ["apply", "pipe acquire score apply"],
 }
 
 

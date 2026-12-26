@@ -213,7 +213,7 @@ def run_scoring(
 ) -> dict:
     """Score jobs, committing successes individually and deferring failures.
 
-    A shared attempted set prevents retries within one streaming pipeline run.
+    A shared attempted set prevents retries within one concurrent pipeline run.
     Failed rescoring attempts leave the previously stored score untouched.
     """
     resume_text = load_resume_text()

@@ -25,14 +25,14 @@ from aptivi.vacancies.repository import upsert_application
 from aptivi.vacancies.schema import applications, jobs
 
 
-def gen_prompt(
+def export_application_prompt(
     target_url: str,
     min_score: int = 7,
     worker_id: int = 0,
     dry_run: bool = False,
 ) -> Path | None:
     """
-    Generate a prompt file and print the agent CLI command for manual debugging.
+    Export the application prompt and MCP configuration for manual debugging.
 
     Returns:
         Path to the generated prompt file, or None if no job found.

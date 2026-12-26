@@ -14,24 +14,41 @@ aptivi doctor --check-boards    # Check public ATS employer boards
 
 #### Stage Selection
 
+Each stage can execute independently:
+
 ```bash
-aptivi run                         # Execute all preparation stages
-aptivi run acquire score   # Execute selected stages
-aptivi run --dry-run               # Preview stages without database or provider access
+aptivi acquire                     # Discover, reconcile and enrich vacancies
+aptivi score                       # Evaluate eligible vacancies
+aptivi apply                       # Execute eligible applications
 ```
 
-Available preparation stages: `acquire`, `score`.
-Acquisition encompasses discovery, conditional enrichment and deduplication.
-The former `discover` and `enrich` stage names are no longer accepted.
+The `pipe` command composes explicitly selected stages:
+
+```bash
+aptivi pipe acquire score
+aptivi pipe acquire apply
+aptivi pipe score apply
+aptivi pipe acquire score apply
+```
+
+Select stages at most once, in `acquire score apply` order. Omitted stages
+are not executed. Application execution requires an explicit `apply` stage
+and consumes the persisted eligible queue, not only the vacancies acquired
+or evaluated during the current invocation.
+
+Acquisition options require `acquire`; application options require `apply`.
+A dry run applies only to application execution. For example,
+`aptivi pipe acquire score apply --dry-run` executes acquisition and scoring
+normally, then operates browsers without intended final submission.
 
 #### Discovery Providers
 
 ```bash
 # Select a single discovery provider
-aptivi run acquire --source greenhouse
+aptivi acquire --source greenhouse
 
 # Select multiple discovery providers
-aptivi run acquire --source greenhouse --source lever --source ashby
+aptivi acquire --source greenhouse --source lever --source ashby
 ```
 
 Available discovery sources: `jobspy`, `workday`, `greenhouse`,
@@ -48,13 +65,9 @@ discovery operations failed while others succeeded.
 #### Execution and Concurrency
 
 ```bash
-aptivi run --workers 4   # Shared worker count, subject to discovery cap
-aptivi run --stream      # Execute stages concurrently
-
-# Configure discovery and enrichment concurrency independently
-aptivi run acquire score \
-    --discovery-workers 2 \
-    --enrichment-workers 4
+aptivi acquire --workers 4
+aptivi pipe --concurrent acquire score
+aptivi pipe -c acquire -w 4 score apply -w 2 --dry-run
 ```
 
 ### Application Execution
@@ -88,6 +101,8 @@ aptivi apply \
     --save-page
 ```
 
+Application execution options are also available through `pipe` when `apply` is selected; use `--apply-workers` instead of `--workers` for application concurrency.
+
 Without `--limit`, application attempts are unlimited. Batch execution terminates when the application queue is exhausted; `--continuous` polls for newly available jobs.
 
 Terminal logging is disabled by default. Detailed execution logs remain available under `~/.aptivi/logs/`.
@@ -109,13 +124,17 @@ See [Execution and Diagnostics](https://mirabelleding.github.io/Aptivi-Laboratoi
 
 ### Application Management
 
+These management and diagnostic options require standalone `apply` invocations.
+
 ```bash
 aptivi apply --mark-applied URL                     # Record a manual submission
 aptivi apply --mark-failed URL                      # Record a manual failure
 aptivi apply --mark-failed URL --fail-reason REASON  # Record a failure with its reason
 aptivi apply --reset-failed                         # Reset failed applications and attempt counts
-aptivi apply --gen --url URL                        # Export a private diagnostic prompt
+aptivi apply --export-prompt --url URL              # Export a private diagnostic prompt
 ```
+
+The prompt export writes the assembled application prompt with known credentials redacted and prints a command for manual debugging. The exported file still contains personal data and should remain private.
 
 ### Monitoring
 

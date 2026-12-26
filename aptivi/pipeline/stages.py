@@ -3,12 +3,9 @@ from __future__ import annotations
 import logging
 from threading import Event
 
-from rich.console import Console
-
 from aptivi.acquisition.runner import run_acquisition
 
 log = logging.getLogger(__name__)
-console = Console()
 
 
 STAGE_ORDER = ("acquire", "score")
@@ -57,26 +54,11 @@ _STAGE_RUNNERS: dict[str, callable] = {
 
 
 def _resolve_stages(stage_names: list[str]) -> list[str]:
-    """Resolve 'all' and validate/order stage names."""
+    if not stage_names or stage_names != [
+        name for name in STAGE_ORDER if name in stage_names
+    ]:
+        raise ValueError(
+            "Select preparation stages in acquire score order, without duplicates."
+        )
 
-    if "all" in stage_names:
-        return list(STAGE_ORDER)
-
-    resolved = []
-
-    for name in stage_names:
-        if name not in STAGE_META:
-            console.print(
-                f"[red]Unknown stage:[/red] '{name}'. "
-                f"Available: {', '.join(STAGE_ORDER)}, all"
-            )
-            raise SystemExit(1)
-
-        if name not in resolved:
-            resolved.append(name)
-
-    return [
-        s for s
-        in STAGE_ORDER
-        if s in resolved
-    ]
+    return stage_names

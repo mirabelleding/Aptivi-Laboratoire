@@ -88,8 +88,10 @@ literal call graph or a mandatory sequence of every stage.
 
 `pipeline.runner` coordinates the configured preparation stages, while
 `pipeline.stages` defines their execution responsibilities. Stages can be
-selected individually or executed as a pipeline; streaming mode permits
-concurrent stage execution.
+selected individually or composed through the CLI's `pipe` command.
+Concurrent execution overlaps acquisition with scoring; browser-driven
+application execution retains its own orchestration and starts after
+selected preparation stages finish.
 
 Vacancy identity is maintained independently of discovery source.
 `vacancies/reconciliation.py` resolves indexed identity evidence during

@@ -153,8 +153,8 @@ def test_url_resolution_keeps_job_id(database, monkeypatch):
         assert row["suitability_score"] == 8
 
 
-@pytest.mark.parametrize("stream", [False, True])
-def test_preparation_pipeline(database, monkeypatch, stream, capsys):
+@pytest.mark.parametrize("concurrent", [False, True])
+def test_preparation_pipeline(database, monkeypatch, concurrent, capsys):
     search = {
         "queries": [
             {
@@ -171,7 +171,7 @@ def test_preparation_pipeline(database, monkeypatch, stream, capsys):
         "initialize_environment",
         lambda: None,
     )
-    monkeypatch.setattr(runner, "_STREAM_POLL_INTERVAL", 0.01)
+    monkeypatch.setattr(runner, "_SCORE_POLL_INTERVAL", 0.01)
 
     url = "https://boards.greenhouse.io/acme/jobs/123"
 
@@ -243,7 +243,7 @@ def test_preparation_pipeline(database, monkeypatch, stream, capsys):
     monkeypatch.setattr(scoring, "score_job", score)
     result = runner.run_pipeline(
         sources=["greenhouse"],
-        stream=stream,
+        concurrent=concurrent,
     )
 
     assert result["errors"] == {}

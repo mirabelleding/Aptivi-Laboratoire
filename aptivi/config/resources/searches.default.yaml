@@ -90,7 +90,6 @@ defaults:
 
 # Conservative request budgets; exhausted 429s defer the affected provider.
 discovery:
-  workers: 1                       # Discovery concurrency cap; -w still controls enrichment
   requests_per_second: 1.0          # Workday globally; public ATS and browser targets per host
   jobspy_interval_seconds: 5.0      # Minimum interval between searches on one board
   jobspy_max_results_per_site: 50   # Cap defaults.results_per_site per board/query

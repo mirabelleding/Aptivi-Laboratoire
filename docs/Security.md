@@ -37,7 +37,7 @@ version control or shared/cloud-synchronized directories.
 
 ## Diagnostic Exports and Logs
 
-`aptivi apply --gen --url URL` exports a diagnostic prompt with
+`aptivi apply --export-prompt --url URL` exports a diagnostic prompt with
 portal passwords omitted and known configured credentials redacted.
 Applicant information, application instructions and document paths
 may remain.

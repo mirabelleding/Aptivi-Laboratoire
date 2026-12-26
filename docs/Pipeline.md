@@ -11,7 +11,22 @@ Aptivi separates vacancy acquisition and assessment from browser-driven applicat
 
 ### Execution modes
 
-Streaming stages record their own monotonic execution durations. Interruption
+Acquisition, scoring and application execution are independently executable
+CLI commands. `aptivi pipe acquire score apply` composes the selected
+stages; omitted stages do not execute.
+
+Acquisition and scoring execute sequentially by default, or concurrently
+with `--concurrent`. Scoring consumes eligible records committed during
+acquisition and terminates after acquisition completes and its queue is
+exhausted. Application execution begins after selected preparation stages
+finish and consumes the persisted eligible vacancy queue. Failed or
+interrupted preparation prevents application execution; partial results
+remain available subject to vacancy eligibility requirements.
+
+`--dry-run` applies only to application execution, whether invoked directly
+or through `pipe`. Acquisition and scoring execute normally when selected.
+
+Concurrent stages record their own monotonic execution durations. Interruption
 signals all active stages to stop acquiring further work, then waits for their
 workers to finish and release resources. An already-running provider, browser,
 or inference operation may finish before cancellation takes effect; committed

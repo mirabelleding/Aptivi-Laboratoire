@@ -79,6 +79,7 @@ source = { editable = "." }
 dependencies = [
     { name = "alchemyreflection" },
     { name = "beautifulsoup4" },
+    { name = "click" },
     { name = "httpx" },
     { name = "mcp" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -119,6 +120,7 @@ dev = [
 requires-dist = [
     { name = "alchemyreflection", specifier = ">=0.2,<0.3" },
     { name = "beautifulsoup4", specifier = ">=4.12" },
+    { name = "click", specifier = ">=8.1" },
     { name = "fastembed", marker = "extra == 'screening'", specifier = ">=0.5,<1" },
     { name = "google-api-python-client", marker = "extra == 'gmail'", specifier = ">=2" },
     { name = "google-auth-httplib2", marker = "extra == 'gmail'", specifier = ">=0.2" },

@@ -70,7 +70,7 @@ Use the `aptivi` CLI. If also using upstream ApplyPilot, install it in a separat
 ```bash
 aptivi init                         # Initialize applicant profile and search configuration
 aptivi doctor                       # Verify runtime and dependencies
-aptivi run acquire score    # Discover and evaluate vacancies
+aptivi pipe acquire score           # Discover and evaluate vacancies
 aptivi status                       # Inspect pipeline results
 aptivi apply --dry-run --limit 1    # Review a bounded application attempt
 ```
@@ -81,7 +81,7 @@ Configure applicant information, search criteria and authorized agent access bef
 
 ## Architecture and Execution
 
-The preparation pipeline and application execution are independent orchestration layers. Preparation stages may run individually or as an integrated pipeline, including streaming execution. Application workers consume eligible vacancies from the persisted queue.
+The preparation pipeline and application execution are independent orchestration layers. Each stage has an independent CLI command; `aptivi pipe acquire score apply` composes the selected stages. Acquisition and scoring may execute concurrently with `--concurrent`. Application workers start after preparation finishes and consume eligible vacancies from the persisted queue.
 
 ```mermaid
 flowchart TD
@@ -270,7 +270,9 @@ Configuration is validated through strict nested schemas. Unknown schema fields 
 | `settings/.env` | Model providers, application agents and runtime options. |
 
 ```bash
-aptivi run --help
+aptivi acquire --help
+aptivi score --help
+aptivi pipe --help
 aptivi apply --help
 aptivi status --help
 aptivi dashboard

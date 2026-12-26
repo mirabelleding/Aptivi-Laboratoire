@@ -9,7 +9,7 @@ from rich.logging import RichHandler
 from aptivi import __version__
 from aptivi.cli.apply import apply
 from aptivi.cli.doctor import doctor
-from aptivi.cli.pipeline import run
+from aptivi.cli.pipeline import acquire, pipe, score
 from aptivi.cli.status import dashboard, status
 from aptivi.config import environ as config_environment
 from aptivi.memory.store import read_open_issues
@@ -27,7 +27,10 @@ logging.basicConfig(
 
 app = typer.Typer(
     name="aptivi",
-    help="AI-powered end-to-end job application pipeline.",
+    help=(
+        "Agentic automation framework for vacancy acquisition, "
+        "evaluation and application execution."
+    ),
     no_args_is_help=True,
 )
 
@@ -83,7 +86,7 @@ def root_options(
         is_eager=True,
     ),
 ) -> None:
-    """Aptivi — AI-powered end-to-end job application pipeline."""
+    """Agentic automation framework for job applications."""
 
 
 def init() -> None:
@@ -94,8 +97,17 @@ def init() -> None:
 
 
 for command in (
-    init, run, apply,
-    status, dashboard,
-    doctor,
+    init, acquire, score, apply,
+    status, dashboard, doctor,
 ):
     app.command()(command)
+
+
+app.command(
+    context_settings={
+        "allow_extra_args": True,
+        "ignore_unknown_options": True,
+        "allow_interspersed_args": False,
+    },
+    add_help_option=False,
+)(pipe)

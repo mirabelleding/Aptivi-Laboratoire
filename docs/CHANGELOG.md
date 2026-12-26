@@ -71,6 +71,8 @@ introduced throughout the Laboratoire's development.
 ### Configuration and Developer Tooling
 
 - Reorganized runtime configuration, persistent databases, and generated application artifacts.
+- Exposed acquisition, evaluation and application execution as independent CLI commands with explicit pipeline composition and optional preparation concurrency.
+- Clarified application prompt export and isolated diagnostic operations from pipeline execution.
 - Introduced configurable browser dimensions.
 - Enabled automated cross-version testing on Python 3.11–3.13.
 - Resolved version information from installed package metadata.

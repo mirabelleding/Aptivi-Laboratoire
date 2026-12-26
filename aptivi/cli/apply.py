@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Annotated
 
 import typer
 from rich import get_console
@@ -9,6 +9,18 @@ from rich.logging import RichHandler
 
 from aptivi.agents.backends import (
     get_agent_backend,
+)
+from aptivi.cli.options import (
+    AgentBackend,
+    AgentModel,
+    ApplicationDryRun,
+    ApplicationLimit,
+    Continuous,
+    Headless,
+    MinimumFitScore,
+    SavePage,
+    ShowLog,
+    TargetURL,
 )
 from aptivi.config.environ import (
     initialize_environment,
@@ -19,93 +31,65 @@ console = get_console()
 
 
 def apply(
-    limit: Optional[int] = typer.Option(
-        None,
-        "--limit",
-        "-l",
+    limit: ApplicationLimit = None,
+    workers: Annotated[int, typer.Option(
+        "--workers", "-w",
         min=1,
-        help="Maximum application attempts. Defaults to unlimited.",
-    ),
-    workers: int = typer.Option(
-        1,
-        "--workers",
-        "-w",
         help="Number of parallel browser workers.",
-    ),
-    min_score: int = typer.Option(
-        7,
-        "--min-score",
-        help="Minimum fit score for job selection.",
-    ),
-    model: Optional[str] = typer.Option(
-        None,
-        "--model",
-        "-m",
-        help="Agent model name. Defaults depend on backend.",
-    ),
-    agent: str = typer.Option(
-        "auto",
-        "--agent",
-        help="Auto-apply backend: auto, claude, or codex.",
-    ),
-    continuous: bool = typer.Option(
-        False,
-        "--continuous",
-        "-c",
-        help="Run forever, polling for new jobs.",
-    ),
-    dry_run: bool = typer.Option(
-        False,
-        "--dry-run",
-        help="Preview actions without submitting.",
-    ),
-    headless: bool = typer.Option(
-        False,
-        "--headless",
-        help="Run browsers in headless mode.",
-    ),
-    show_log: bool = typer.Option(
-        False,
-        "--show-log",
-        help="Display terminal logging output.",
-    ),
-    url: Optional[str] = typer.Option(
-        None,
-        "--url",
-        help="Apply to a specific job URL.",
-    ),
-    gen: bool = typer.Option(
-        False,
-        "--gen",
-        help="Generate a private diagnostic prompt with reusable credentials omitted.",
-    ),
-    mark_applied: Optional[str] = typer.Option(
-        None,
+    )] = 1,
+    min_score: MinimumFitScore = 7,
+    model: AgentModel = None,
+    agent: AgentBackend = "auto",
+    continuous: Continuous = False,
+    dry_run: ApplicationDryRun = False,
+    headless: Headless = False,
+    show_log: ShowLog = False,
+    url: TargetURL = None,
+    export_prompt: Annotated[bool, typer.Option(
+        "--export-prompt",
+        help="Export the assembled prompt with known credentials redacted.",
+    )] = False,
+    mark_applied: Annotated[str | None, typer.Option(
         "--mark-applied",
         help="Manually mark a job URL as applied.",
-    ),
-    mark_failed: Optional[str] = typer.Option(
-        None,
+    )] = None,
+    mark_failed: Annotated[str | None, typer.Option(
         "--mark-failed",
-        help="Manually mark a job URL as failed (provide URL).",
-    ),
-    fail_reason: Optional[str] = typer.Option(
-        None,
+        help="Manually mark a job URL as failed.",
+    )] = None,
+    fail_reason: Annotated[str | None, typer.Option(
         "--fail-reason",
         help="Reason for --mark-failed.",
-    ),
-    reset_failed: bool = typer.Option(
-        False,
+    )] = None,
+    reset_failed: Annotated[bool, typer.Option(
         "--reset-failed",
         help="Reset all failed jobs for retry.",
-    ),
-    save_page: bool = typer.Option(
-        False,
-        "--save-page",
-        help="Save the final application review page for diagnostics.",
-    ),
+    )] = False,
+    save_page: SavePage = False,
 ) -> None:
     """Launch auto-apply to submit job applications."""
+    if any(
+        target is not None and not target.strip()
+        for target in (url, mark_applied, mark_failed)
+    ):
+        raise typer.BadParameter("Job URLs must not be empty.")
+
+    if fail_reason is not None and not mark_failed:
+        raise typer.BadParameter("--fail-reason requires --mark-failed.")
+
+    if sum((
+        export_prompt, bool(mark_applied), bool(mark_failed), reset_failed,
+    )) > 1:
+        raise typer.BadParameter("Select only one application utility.")
+
+    if export_prompt and not url:
+        raise typer.BadParameter("--export-prompt requires --url.")
+
+    if dry_run and (mark_applied or mark_failed or reset_failed):
+        raise typer.BadParameter(
+            "--dry-run is not applicable to application management."
+        )
+
     initialize_environment()
 
     from aptivi.config.paths import (
@@ -217,21 +201,12 @@ def apply(
         )
         raise typer.Exit(code=1)
 
-    if gen:
+    if export_prompt:
         from aptivi.agents.commands import build_manual_command
-        from aptivi.execution.manual import gen_prompt
-        target = url or ""
-
-        if not target:
-            console.print(
-                "[red]--gen requires --url to specify which job.[/red]",
-            )
-            raise typer.Exit(code=1)
-        prompt_file = gen_prompt(
-            target,
+        from aptivi.execution.manual import export_application_prompt
+        prompt_file = export_application_prompt(
+            url,
             min_score=min_score,
-            model=backend.model,
-            agent=backend.name,
             dry_run=dry_run,
         )
 

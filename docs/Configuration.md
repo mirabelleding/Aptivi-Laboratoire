@@ -23,15 +23,6 @@ Job search queries, target titles, locations, and discovery providers. Configura
 
 #### Discovery Request Budgets
 
-The optional `discovery` section of `settings/searches.yaml` controls discovery
-concurrency, request pacing, retry limits, JobSpy result limits and Workday detail
-cache lifetime. See the packaged `searches.default.yaml` for defaults.
-
-`aptivi run acquire score -w 4` uses at most the configured discovery
-worker count (default 1) and four enrichment workers. Explicit
-`--discovery-workers` and `--enrichment-workers` override those stage counts,
-without disabling the direct HTTP request budgets.
-
 Direct Workday and public ATS requests honour Retry-After (including HTTP dates),
 use bounded backoff, and defer further provider requests when the rate limit
 cannot be safely retried. Partial results remain stored. JobSpy is invoked
@@ -42,7 +33,7 @@ or read swallowed response headers. SmartExtract paces top-level navigation
 and filters non-JSON resources before the LLM judge; it does not control all
 subresource requests. Browser navigation 429s defer the affected host.
 Enrichment shares known provider cooldowns; deferred jobs remain pending
-and are not retried in streaming mode during the same pipeline run.
+and are not retried during the same concurrent pipeline run.
 
 Cooldowns are process-local; do not immediately restart a rate-limited crawl.
 Workday caches successful details for 24 hours by default, invalidating on
