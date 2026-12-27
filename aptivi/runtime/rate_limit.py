@@ -11,11 +11,9 @@ from urllib.error import URLError
 
 import httpx
 
+from aptivi.core.exceptions import RateLimited
+
 log = logging.getLogger(__name__)
-
-
-class RateLimited(RuntimeError):
-    """A provider must not receive additional requests during this run."""
 
 
 def retry_after_seconds(value: str | None) -> float | None:

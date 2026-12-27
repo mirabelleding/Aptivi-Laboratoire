@@ -10,6 +10,7 @@ from aptivi.config.paths import (
     GMAIL_DIR,
     GMAIL_TOKEN_PATH,
 )
+from aptivi.core.exceptions import MailboxAuthorizationError, MailboxMismatchError
 from aptivi.runtime.security import (
     private_directory,
     private_write_text,
@@ -18,14 +19,6 @@ from aptivi.runtime.security import (
 SCOPES = [
     "https://www.googleapis.com/auth/gmail.readonly"
 ]
-
-
-class GmailAuthorizationRequired(RuntimeError):
-    """The dedicated mailbox needs authorization or reauthorization."""
-
-
-class GmailMailboxMismatch(RuntimeError):
-    """The authorized account does not match the configured mailbox."""
 
 
 def _save_token(credentials) -> None:
@@ -48,7 +41,7 @@ def get_gmail_service(*, interactive: bool = False):
 
         except (ValueError, OSError):
             if not interactive:
-                raise GmailAuthorizationRequired(
+                raise MailboxAuthorizationError(
                     "Gmail authorization required."
                 ) from None
 
@@ -71,7 +64,7 @@ def get_gmail_service(*, interactive: bool = False):
 
         if not credentials or not credentials.valid:
             if not interactive:
-                raise GmailAuthorizationRequired("Gmail authorization required.")
+                raise MailboxAuthorizationError("Gmail authorization required.")
             flow = InstalledAppFlow.from_client_secrets_file(
                 str(GMAIL_CREDENTIALS_PATH),
                 SCOPES,
@@ -95,7 +88,7 @@ def get_gmail_service(*, interactive: bool = False):
     )
 
     if actual_email.casefold() != expected_email.casefold():
-        raise GmailMailboxMismatch(
+        raise MailboxMismatchError(
             "Authorized Gmail account does not match portal credentials."
         )
 

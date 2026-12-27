@@ -10,7 +10,7 @@ from aptivi.vacancies.fit import fit_score_expression, scoring_weights, with_fit
 from aptivi.vacancies.observations import DiscoveryBatch
 from aptivi.vacancies.queue import prepare_work_queue
 from aptivi.vacancies.reconciliation import (
-    IdentityConflict,
+    JobReconciliationError,
     matching_ids,
     reconcile_batch,
     record_source,
@@ -386,7 +386,7 @@ def remember_employer(
     try:
         ids = matching_ids(conn, record)
 
-    except IdentityConflict:
+    except JobReconciliationError:
         return
 
     if len(ids) != 1:

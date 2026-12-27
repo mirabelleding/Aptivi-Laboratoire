@@ -9,7 +9,7 @@ from pathlib import Path
 from aptivi.runtime.security import private_append
 
 
-class RunAlreadyActiveError(RuntimeError):
+class ApplicationLockError(RuntimeError):
     """Another application runner owns this runtime directory."""
 
 
@@ -46,7 +46,7 @@ def application_run_lock(app_dir: Path) -> Iterator[None]:
             }:
                 raise
 
-            raise RunAlreadyActiveError(
+            raise ApplicationLockError(
                 "Another application run is active for this runtime "
                 "directory. Stop it before starting another."
             ) from None

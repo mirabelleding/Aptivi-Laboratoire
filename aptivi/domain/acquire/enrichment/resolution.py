@@ -7,7 +7,7 @@ from sqlalchemy import Connection, select
 
 from aptivi.acquisition.requirements import valid_destination
 from aptivi.vacancies.reconciliation import (
-    IdentityConflict,
+    JobReconciliationError,
     matching_ids,
     merge_jobs,
     read_job,
@@ -88,7 +88,7 @@ def _resolve_source(
                     .values(url=destination, title=title or current["title"]),
                 )
 
-    except IdentityConflict:
+    except JobReconciliationError:
         log.warning("URL resolution deferred: %s", url)
         return False
 

@@ -20,7 +20,7 @@ from aptivi.execution import session
 from aptivi.execution import watchdog as module
 from aptivi.execution.outcomes import classify_result
 from aptivi.execution.watchdog import (
-    ExecutionDeadlineExceeded,
+    ExecutionTimeoutError,
     ExecutionWatchdog,
 )
 
@@ -61,10 +61,10 @@ def test_deadlines(fake_watchdog, elapsed, tool, reason):
 
     # Simulate a suspend-aware clock advancing while the agent is idle.
     now[0] = elapsed
-    with pytest.raises(ExecutionDeadlineExceeded, match=reason):
+    with pytest.raises(ExecutionTimeoutError, match=reason):
         watchdog.check()
 
-    with pytest.raises(ExecutionDeadlineExceeded, match=reason):
+    with pytest.raises(ExecutionTimeoutError, match=reason):
         watchdog.progress()
 
     terminate.assert_called_once_with(1234)
@@ -83,7 +83,7 @@ def test_progress_does_not_extend_absolute_deadline(fake_watchdog):
 
     now[0] = 600.
     with pytest.raises(
-        ExecutionDeadlineExceeded,
+        ExecutionTimeoutError,
         match="execution_timeout",
     ):
         watchdog.check()
@@ -102,7 +102,7 @@ def test_duplicate_start_does_not_extend_deadline(fake_watchdog):
     now[0] = 90.
 
     with pytest.raises(
-        ExecutionDeadlineExceeded,
+        ExecutionTimeoutError,
         match="tool_timeout",
     ):
         watchdog.check()
@@ -121,7 +121,7 @@ def test_overlapping_calls_and_completion(fake_watchdog):
     now[0] = 130.
 
     with pytest.raises(
-        ExecutionDeadlineExceeded,
+        ExecutionTimeoutError,
         match="tool_timeout",
     ):
         watchdog.check()
@@ -139,7 +139,7 @@ def test_completed_calls_do_not_time_out(fake_watchdog):
     now[0] = 180.
 
     with pytest.raises(
-        ExecutionDeadlineExceeded,
+        ExecutionTimeoutError,
         match="inactivity_timeout",
     ):
         watchdog.check()
@@ -172,7 +172,7 @@ def test_silent_or_partial_output_cannot_block_worker(code):
 
     try:
         with pytest.raises(
-            ExecutionDeadlineExceeded,
+            ExecutionTimeoutError,
             match="inactivity_timeout",
         ):
             list(watchdog.lines(process.stdout))

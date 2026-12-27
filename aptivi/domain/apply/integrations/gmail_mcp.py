@@ -11,8 +11,8 @@ from email.parser import BytesParser
 from mcp.server import MCPServer
 
 from aptivi.integrations.gmail import (
-    GmailAuthorizationRequired,
-    GmailMailboxMismatch,
+    MailboxAuthorizationError,
+    MailboxMismatchError,
     get_gmail_service,
 )
 from aptivi.integrations.recruitment_mail import poll_mailbox
@@ -34,13 +34,13 @@ def mailbox_status() -> dict:
             "email": profile["emailAddress"],
         }
 
-    except GmailAuthorizationRequired:
+    except MailboxAuthorizationError:
         return {
             "status": "gmail_auth_required",
             "authenticated": False,
         }
 
-    except GmailMailboxMismatch:
+    except MailboxMismatchError:
         return {
             "status": "gmail_unavailable",
             "authenticated": False,
@@ -93,13 +93,13 @@ def check_recruitment_email() -> dict:
 
         return poll_mailbox(service, scope, mailbox, started_at)
 
-    except GmailAuthorizationRequired:
+    except MailboxAuthorizationError:
         return {
             "status": "gmail_auth_required",
             "matching_messages": 0,
         }
 
-    except GmailMailboxMismatch:
+    except MailboxMismatchError:
         return {
             "status": "gmail_unavailable",
             "matching_messages": 0,

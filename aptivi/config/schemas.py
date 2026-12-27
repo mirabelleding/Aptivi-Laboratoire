@@ -12,6 +12,7 @@ from pydantic import (
     model_validator,
 )
 
+from aptivi.core.exceptions import ConfigError
 from aptivi.runtime.network import parse_proxy
 
 DISCOVERY_SOURCES = (
@@ -39,10 +40,6 @@ NonEmpty = Annotated[str, Field(min_length=1)]
 Positive = Annotated[int, Field(gt=0)]
 Nonnegative = Annotated[int, Field(ge=0)]
 Tier = Annotated[int, Field(ge=1, le=3)]
-
-
-class ConfigError(ValueError):
-    """A configuration error safe to display (no input values)."""
 
 
 class _Model(BaseModel):

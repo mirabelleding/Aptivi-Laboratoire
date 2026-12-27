@@ -6,6 +6,7 @@ from sqlalchemy import Connection, func, or_, select
 from sqlalchemy.dialects.sqlite import insert
 
 from aptivi.acquisition.requirements import valid_destination
+from aptivi.core.exceptions import JobReconciliationError
 from aptivi.vacancies.canonical import (
     _representative_rank,
     candidate_keys,
@@ -24,10 +25,6 @@ from aptivi.vacancies.schema import (
     jobs,
     scores,
 )
-
-
-class IdentityConflict(RuntimeError):
-    """Conflicting identity evidence or an active application prevents merging."""
 
 
 def reserve_writer(conn: Connection) -> None:
@@ -101,7 +98,7 @@ def matching_ids(conn: Connection, record: dict) -> set[int]:
             if job_id == direct or conn.scalar(
                 select(c.job_id).where(c.source_url == record["url"]),
             ) == job_id:
-                raise IdentityConflict(
+                raise JobReconciliationError(
                     "conflicting ATS identifiers for source URL",
                 )
 
@@ -111,7 +108,7 @@ def matching_ids(conn: Connection, record: dict) -> set[int]:
         resolved.add(job_id)
 
     if len(known) > 1:
-        raise IdentityConflict("ambiguous source links distinct ATS vacancies")
+        raise JobReconciliationError("ambiguous source links distinct ATS vacancies")
 
     return resolved
 
@@ -133,7 +130,7 @@ def record_source(
     ).mappings().first()
 
     if previous is not None and previous["job_id"] != job_id:
-        raise IdentityConflict("source URL belongs to a different vacancy")
+        raise JobReconciliationError("source URL belongs to a different vacancy")
 
     values = {
         "source_url": record["url"],
@@ -278,7 +275,7 @@ def merge_jobs(conn: Connection, ids: set[int]) -> int:
         return rows[0]["job_id"]
 
     if any(row.get("apply_status") == "in_progress" for row in rows):
-        raise IdentityConflict(
+        raise JobReconciliationError(
             "vacancy merge deferred during active application",
         )
 
@@ -451,7 +448,7 @@ def publish_record(conn: Connection, record: dict) -> tuple[int, bool]:
         and destination.startswith("ats:")
         and own != destination
     ):
-        raise IdentityConflict("source and application ATS identifiers differ")
+        raise JobReconciliationError("source and application ATS identifiers differ")
 
     if not valid_destination(record.get("application_url")):
         record["application_url"] = None
@@ -571,7 +568,7 @@ def reconcile_batch(
                 with conn.begin_nested():
                     _, created = publish_record(conn, record)
 
-            except IdentityConflict as exc:
+            except JobReconciliationError as exc:
                 reason = str(exc)
 
         if reason:

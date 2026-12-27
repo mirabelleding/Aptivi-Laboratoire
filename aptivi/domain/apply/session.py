@@ -23,7 +23,7 @@ from aptivi.execution.diagnostics import archive_review
 from aptivi.execution.prompt import builder as prompt_mod
 from aptivi.execution.stream import SessionStream
 from aptivi.execution.watchdog import (
-    ExecutionDeadlineExceeded,
+    ExecutionTimeoutError,
     ExecutionWatchdog,
 )
 from aptivi.memory.store import (
@@ -561,7 +561,7 @@ def _execution_error(
 
     if timeout_reason or isinstance(
         e,
-        (ExecutionDeadlineExceeded, subprocess.TimeoutExpired),
+        (ExecutionTimeoutError, subprocess.TimeoutExpired),
     ):
         reason = timeout_reason or "execution_timeout"
         result = f"needs_review:{reason}"

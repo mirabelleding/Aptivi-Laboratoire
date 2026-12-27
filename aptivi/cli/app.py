@@ -5,13 +5,12 @@ from typing import Annotated
 
 import typer
 from aptivi import __version__
-from aptivi._cli.apply import run_apply
-from aptivi._cli.check import run_check
-from aptivi._cli.knowledge import run_knowledge
-from aptivi._cli.pipeline import pipe, run_acquire, run_score
-from aptivi._cli.status import run_dashboard
-from aptivi._cli.wizard.setup import run_wizard
-from aptivi.memory.store import read_open_issues
+from aptivi.domain.apply.services import run_apply
+from aptivi.domain.check.services import run_check
+from aptivi.domain.dashboard.services import run_dashboard
+from aptivi.domain.init.setup import run_wizard
+from aptivi.domain.knowledge.services import run_knowledge
+from aptivi.domain.pipeline.services import pipe, run_acquire, run_score
 from rich import get_console
 from rich.logging import RichHandler
 

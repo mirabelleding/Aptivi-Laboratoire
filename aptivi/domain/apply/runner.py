@@ -15,7 +15,7 @@ from aptivi.execution.diagnostics import (
     run_logging,
 )
 from aptivi.execution.lifecycle import (
-    RunAlreadyActiveError,
+    ApplicationLockError,
     application_run_lock,
 )
 from aptivi.execution.worker import worker_loop
@@ -80,7 +80,7 @@ def main(
                     agent=agent,
                 )
 
-    except RunAlreadyActiveError as exc:
+    except ApplicationLockError as exc:
         raise SystemExit(
             str(exc),
         ) from None

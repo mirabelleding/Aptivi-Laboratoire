@@ -5,7 +5,7 @@ import sys
 import pytest
 import typer
 
-from aptivi.cli import resolve as knowledge_resolution
+from aptivi._cli import resolve as knowledge_resolution
 from aptivi.cli.resolve import (
     resolve_interactively,
 )

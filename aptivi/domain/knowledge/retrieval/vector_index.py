@@ -4,6 +4,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from aptivi.core.exceptions import KnowledgeSourceChanged
 from aptivi.memory.retrieval.corpus import (
     CorpusEntry,
     digest,
@@ -20,10 +21,6 @@ _SCHEMA = '''CREATE TABLE IF NOT EXISTS screening_answers (
     embedding_model TEXT,
     embedding BLOB
 )'''
-
-
-class StaleSourceError(RuntimeError):
-    """The human-authored source changed while retrieval was in progress."""
 
 
 class VectorIndex:
@@ -75,7 +72,7 @@ class VectorIndex:
             connection.execute('BEGIN IMMEDIATE')
 
             if self.read_source() != snapshot:
-                raise StaleSourceError(
+                raise KnowledgeSourceChanged(
                     'Screening answer bank changed during retrieval',
                 )
             present = {entry.answer_id for entry in entries}

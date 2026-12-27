@@ -9,6 +9,7 @@ from subprocess import Popen, TimeoutExpired
 from threading import Event, Lock, Thread
 from typing import TextIO
 
+from aptivi.core.exceptions import ExecutionTimeoutError
 from aptivi.runtime.processes import _kill_process_tree
 
 logger = logging.getLogger(__name__)
@@ -30,10 +31,6 @@ def elapsed_clock() -> float:
 
     # Other platforms have no guaranteed suspend-aware monotonic clock.
     return time.time()
-
-
-class ExecutionDeadlineExceeded(TimeoutError):
-    """An execution constraint was exceeded."""
 
 
 class ExecutionWatchdog:
@@ -117,7 +114,7 @@ class ExecutionWatchdog:
 
     def check(self) -> None:
         if reason := self._check():
-            raise ExecutionDeadlineExceeded(reason)
+            raise ExecutionTimeoutError(reason)
 
     def progress(self) -> None:
         self.check()

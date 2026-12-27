@@ -7,7 +7,7 @@ import pytest
 from rich.logging import RichHandler
 from typer.testing import CliRunner
 
-from aptivi.cli import app, pipeline
+from aptivi._cli import app, pipeline
 from aptivi.config import loaders, paths
 from aptivi.execution import manual
 from aptivi.execution import runner as application_runner

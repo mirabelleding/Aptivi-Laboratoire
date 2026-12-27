@@ -12,7 +12,7 @@ from aptivi.execution.diagnostics import (
     run_logging,
 )
 from aptivi.execution.lifecycle import (
-    RunAlreadyActiveError,
+    ApplicationLockError,
     application_run_lock,
 )
 

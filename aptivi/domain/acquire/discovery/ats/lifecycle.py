@@ -9,7 +9,7 @@ from sqlalchemy.dialects.sqlite import insert
 from aptivi.vacancies.identity import ats_identity
 from aptivi.vacancies.observations import DiscoveryBatch
 from aptivi.vacancies.reconciliation import (
-    IdentityConflict,
+    JobReconciliationError,
     matching_ids,
     reconcile_batch,
 )
@@ -198,7 +198,7 @@ def reconcile_snapshot(
                 if matching_ids(conn, record):
                     records.append(record)
 
-            except IdentityConflict:
+            except JobReconciliationError:
                 # Conflicting observed identities must be retained for review.
                 records.append(record)
 

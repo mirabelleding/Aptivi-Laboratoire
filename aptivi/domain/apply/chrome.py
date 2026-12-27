@@ -11,6 +11,7 @@ from urllib.request import urlopen
 
 from aptivi.config import paths as config_paths
 from aptivi.config import settings as config_settings
+from aptivi.core.exceptions import ChromeStartupError
 from aptivi.runtime import browser as runtime_browser
 from aptivi.runtime.browser import BASE_CDP_PORT
 from aptivi.runtime.security import (
@@ -24,8 +25,6 @@ CHROME_STARTUP_TIMEOUT = 20
 
 CDP_POLL_INTERVAL = 0.25
 
-class ChromeStartupError(RuntimeError):
-    pass
 
 from aptivi.runtime.processes import _kill_process_tree
 

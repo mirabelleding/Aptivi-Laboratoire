@@ -18,7 +18,7 @@ from aptivi.memory.retrieval.encoder import (
     _normalize_embedding,
 )
 from aptivi.memory.retrieval.vector_index import (
-    StaleSourceError,
+    KnowledgeSourceChanged,
     VectorIndex,
 )
 
@@ -195,11 +195,11 @@ class SemanticRetriever:
                 self.index.sync(snapshot, entries, model, vectors)
 
                 if self.index.read_source() != snapshot:
-                    raise StaleSourceError(
+                    raise KnowledgeSourceChanged(
                         "Screening answer bank changed during retrieval"
                     )
 
-            except StaleSourceError:
+            except KnowledgeSourceChanged:
                 continue
 
             order = sorted(
@@ -236,6 +236,6 @@ class SemanticRetriever:
                 ),
             }
 
-        raise StaleSourceError(
+        raise KnowledgeSourceChanged(
             "Screening answer bank changed repeatedly; retry"
         )
