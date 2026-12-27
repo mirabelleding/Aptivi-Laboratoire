@@ -1,113 +1,174 @@
 from __future__ import annotations
 
 import logging
+from typing import Annotated
 
 import typer
+from aptivi import __version__
+from aptivi._cli.apply import run_apply
+from aptivi._cli.check import run_check
+from aptivi._cli.knowledge import run_knowledge
+from aptivi._cli.pipeline import pipe, run_acquire, run_score
+from aptivi._cli.status import run_dashboard
+from aptivi._cli.wizard.setup import run_wizard
+from aptivi.memory.store import read_open_issues
 from rich import get_console
 from rich.logging import RichHandler
 
-from aptivi import __version__
-from aptivi.cli.apply import apply
-from aptivi.cli.doctor import doctor
-from aptivi.cli.pipeline import acquire, pipe, score
-from aptivi.cli.status import dashboard, status
-from aptivi.config import environ as config_environment
-from aptivi.memory.store import read_open_issues
-
-console = get_console()
-
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(message)s",
-    datefmt="%H:%M:%S",
-    handlers=[RichHandler(console=console)],
+from .options import (
+    AgentBackend,
+    AgentModel,
+    ApplicationDryRun,
+    ApplicationLimit,
+    CheckBoards,
+    Continuous,
+    DiscoverySources,
+    Headless,
+    MinimumFitScore,
+    OpenHTML,
+    SavePage,
+    ShowLog,
+    ShowSources,
+    TargetURL,
+    Workers,
 )
-
 
 app = typer.Typer(
     name="aptivi",
+    no_args_is_help=True,
     help=(
         "Agentic automation framework for vacancy acquisition, "
         "evaluation and application execution."
     ),
-    no_args_is_help=True,
+    context_settings={"help_option_names": ["-h", "--help"]},
 )
 
 
 def _version_callback(value: bool) -> None:
     if value:
-        console.print(f"[bold]aptivi[/bold] {__version__}")
+        typer.echo(f"aptivi {__version__}")
         raise typer.Exit()
-
-
-def _open_issues_callback(value: bool) -> None:
-    if value:
-        typer.echo(
-            read_open_issues(),
-            nl=False,
-        )
-        raise typer.Exit()
-
-
-def _resolve_callback(value: bool) -> None:
-    if value:
-        from aptivi.cli.resolve import (
-            resolve_interactively,
-        )
-
-        config_environment.load_env()
-        resolve_interactively()
-        raise typer.Exit()
-
 
 @app.callback()
-def root_options(
+def root_callback(
     version: bool = typer.Option(
         False,
         "--version",
         "-V",
-        help="Show version and exit.",
+        help="Show Aptivi version",
         callback=_version_callback,
         is_eager=True,
     ),
-    agent_open_issues: bool = typer.Option(
-        False,
-        "--agent-open-issues",
-        help="Print the agents' open issues and exit.",
-        callback=_open_issues_callback,
-        is_eager=True,
-    ),
-    agent_resolve: bool = typer.Option(
-        False,
-        "--agent-resolve",
-        help="Interactively resolve outstanding applicant knowledge issues.",
-        callback=_resolve_callback,
-        is_eager=True,
-    ),
 ) -> None:
-    """Agentic automation framework for job applications."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(message)s",
+        datefmt="%H:%M:%S",
+        handlers=[RichHandler(console=get_console())],
+    )
 
-
+@app.command()
 def init() -> None:
-    """Run the first-time setup wizard (profile, resume, search config)."""
-    from aptivi.cli.wizard.setup import run_wizard
-
+    """Configure the applicant profile, résumé and searches."""
     run_wizard()
 
 
-for command in (
-    init, acquire, score, apply,
-    status, dashboard, doctor,
-):
-    app.command()(command)
+@app.command()
+def check(
+    check_boards: CheckBoards = False,
+) -> None:
+    """Check setup and optionally probe public ATS boards."""
+    run_check(check_boards=check_boards)
 
 
-app.command(
-    context_settings={
-        "allow_extra_args": True,
-        "ignore_unknown_options": True,
-        "allow_interspersed_args": False,
-    },
-    add_help_option=False,
-)(pipe)
+@app.command()
+def dashboard(
+    show_sources: ShowSources = False,
+    min_score: MinimumFitScore = 7,
+    html: OpenHTML = False,
+) -> None:
+    """Show readiness in the terminal or open the HTML dashboard."""
+    run_dashboard(
+        show_sources=show_sources,
+        min_score=min_score,
+        html=html,
+    )
+
+@app.command()
+def knowledge(
+) -> None:
+    """Manage applicant knowledge and resolve outstanding issues."""
+    run_knowledge()
+
+
+@app.command()
+def acquire(
+    workers: Workers = 1,
+    source: DiscoverySources = None,
+) -> None:
+    """Discover, reconcile and enrich vacancies."""
+    run_acquire(
+        workers=workers,
+        source=source,
+    )
+
+
+@app.command()
+def score() -> None:
+    """Evaluate suitability and position desirability."""
+    run_score()
+
+
+@app.command()
+def apply(
+    limit: ApplicationLimit = None,
+    workers: Workers = 1,
+    min_score: MinimumFitScore = 7,
+    model: AgentModel = None,
+    agent: AgentBackend = "auto",
+    continuous: Continuous = False,
+    dry_run: ApplicationDryRun = False,
+    headless: Headless = False,
+    show_log: ShowLog = False,
+    url: TargetURL = None,
+    save_page: SavePage = False,
+    # TODO: review options below
+    export_prompt: Annotated[bool, typer.Option(
+        "--export-prompt",
+        help="Export the assembled prompt with known credentials redacted.",
+    )] = False,
+    mark_applied: Annotated[str | None, typer.Option(
+        "--mark-applied",
+        help="Manually mark a job URL as applied.",
+    )] = None,
+    mark_failed: Annotated[str | None, typer.Option(
+        "--mark-failed",
+        help="Manually mark a job URL as failed.",
+    )] = None,
+    fail_reason: Annotated[str | None, typer.Option(
+        "--fail-reason",
+        help="Reason for --mark-failed.",
+    )] = None,
+    reset_failed: Annotated[bool, typer.Option(
+        "--reset-failed",
+        help="Reset all failed jobs for retry.",
+    )] = False,
+) -> None:
+    run_apply(
+        limit=limit,
+        workers=workers,
+        min_score=min_score,
+        model=model,
+        agent=agent,
+        continuous=continuous,
+        dry_run=dry_run,
+        headless=headless,
+        show_log=show_log,
+        url=url,
+        export_prompt=export_prompt,
+        mark_applied=mark_applied,
+        mark_failed=mark_failed,
+        fail_reason=fail_reason,
+        reset_failed=reset_failed,
+        save_page=save_page,
+    )
