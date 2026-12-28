@@ -4,7 +4,7 @@ import argparse
 
 from mcp.server import MCPServer
 
-from aptivi.integrations.simplify import simplify_autofill
+from aptivi.domain.apply.integrations.simplify import simplify_autofill
 
 
 def build_server(cdp_port: int) -> MCPServer:

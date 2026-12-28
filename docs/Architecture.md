@@ -184,7 +184,7 @@ external provider availability or complete employer identification.
 
 `agents/` adapts Claude Code and Codex execution protocols to the
 application layer. Provider-specific streams are translated into normalized
-execution events by `aptivi.agents.events`. The application stream
+execution events by `aptivi.ml.agents.events`. The application stream
 consumer owns execution limits, cancellation, dashboard updates, and telemetry.
 Provider-specific quota and tool-count semantics remain distinct where required.
 

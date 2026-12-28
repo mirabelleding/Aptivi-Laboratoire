@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from aptivi.agents.events import (
+from aptivi.domain.apply.integrations.simplify import (
+    format_outcome as format_simplify_outcome,
+)
+from aptivi.ml.agents.events import (
     AgentEvent,
     MessageEvent,
     ProgressEvent,
@@ -12,12 +15,9 @@ from aptivi.agents.events import (
     ToolLifecycleEvent,
     UsageEvent,
 )
-from aptivi.agents.usage import (
+from aptivi.ml.agents.usage import (
     is_usage_exhausted,
     may_have_submitted,
-)
-from aptivi.integrations.simplify import (
-    format_outcome as format_simplify_outcome,
 )
 
 _MCP_ERROR_PATTERNS = {

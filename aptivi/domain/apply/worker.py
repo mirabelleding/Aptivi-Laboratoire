@@ -2,21 +2,21 @@ import logging
 import time
 from pathlib import Path
 
-from aptivi.execution import telemetry
-from aptivi.execution.chrome import (
+from aptivi.domain.apply import telemetry
+from aptivi.domain.apply.chrome import (
     BrowserManager,
     ChromeStartupError,
 )
-from aptivi.execution.claims import (
+from aptivi.domain.apply.claims import (
     acquire_job,
     mark_result,
     release_lock,
     release_quota_job,
 )
-from aptivi.execution.control import RunControl
-from aptivi.execution.outcomes import classify_result
-from aptivi.execution.session import run_job
-from aptivi.memory.store import (
+from aptivi.domain.apply.control import RunControl
+from aptivi.domain.apply.outcomes import classify_result
+from aptivi.domain.apply.session import run_job
+from aptivi.domain.knowledge.store import (
     begin_agent_experience,
     finalize_agent_experience,
 )

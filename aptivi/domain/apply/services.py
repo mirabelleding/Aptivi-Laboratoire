@@ -1,71 +1,39 @@
 from __future__ import annotations
 
 import logging
-from typing import Annotated
 
 import typer
 from rich import get_console
 from rich.logging import RichHandler
 
-from aptivi.agents.backends import (
-    get_agent_backend,
-)
-from aptivi._cli.options import (
-    AgentBackend,
-    AgentModel,
-    ApplicationDryRun,
-    ApplicationLimit,
-    Continuous,
-    Headless,
-    MinimumFitScore,
-    SavePage,
-    ShowLog,
-    TargetURL,
-)
 from aptivi.config.environ import (
     initialize_environment,
 )
 from aptivi.config.schemas import ConfigError
+from aptivi.ml.agents.backends import (
+    get_agent_backend,
+)
 
 console = get_console()
 
 
 def run_apply(
-    limit: ApplicationLimit = None,
-    workers: Annotated[int, typer.Option(
-        "--workers", "-w",
-        min=1,
-        help="Number of parallel browser workers.",
-    )] = 1,
-    min_score: MinimumFitScore = 7,
-    model: AgentModel = None,
-    agent: AgentBackend = "auto",
-    continuous: Continuous = False,
-    dry_run: ApplicationDryRun = False,
-    headless: Headless = False,
-    show_log: ShowLog = False,
-    url: TargetURL = None,
-    export_prompt: Annotated[bool, typer.Option(
-        "--export-prompt",
-        help="Export the assembled prompt with known credentials redacted.",
-    )] = False,
-    mark_applied: Annotated[str | None, typer.Option(
-        "--mark-applied",
-        help="Manually mark a job URL as applied.",
-    )] = None,
-    mark_failed: Annotated[str | None, typer.Option(
-        "--mark-failed",
-        help="Manually mark a job URL as failed.",
-    )] = None,
-    fail_reason: Annotated[str | None, typer.Option(
-        "--fail-reason",
-        help="Reason for --mark-failed.",
-    )] = None,
-    reset_failed: Annotated[bool, typer.Option(
-        "--reset-failed",
-        help="Reset all failed jobs for retry.",
-    )] = False,
-    save_page: SavePage = False,
+    limit: int | None = None,
+    workers: int = 1,
+    min_score: int = 7,
+    model: str | None = None,
+    agent: str = "auto",
+    continuous: bool = False,
+    dry_run: bool = False,
+    headless: bool = False,
+    show_log: bool = False,
+    url: str | None = None,
+    export_prompt: bool = False,
+    mark_applied: str | None = None,
+    mark_failed: str | None = None,
+    fail_reason: str | None = None,
+    reset_failed: bool = False,
+    save_page: bool = False,
 ) -> None:
     """Launch auto-apply to submit job applications."""
     if any(
@@ -104,7 +72,7 @@ def run_apply(
     # --- Utility modes (no Chrome/Claude needed) ---
 
     if mark_applied:
-        from aptivi.execution.manual import mark_job
+        from aptivi.domain.apply.manual import mark_job
         mark_job(mark_applied, "applied")
         console.print(
             f"[green]Marked as applied:[/green] {mark_applied}",
@@ -113,7 +81,7 @@ def run_apply(
         return
 
     if mark_failed:
-        from aptivi.execution.manual import mark_job
+        from aptivi.domain.apply.manual import mark_job
         mark_job(mark_failed, "failed", reason=fail_reason)
         console.print(
             f"[yellow]Marked as failed:[/yellow] {mark_failed} ({fail_reason or 'manual'})",
@@ -122,7 +90,7 @@ def run_apply(
         return
 
     if reset_failed:
-        from aptivi.execution.manual import reset_failed as do_reset
+        from aptivi.domain.apply.manual import reset_failed as do_reset
         count = do_reset()
         console.print(
             f"[green]Reset {count} failed job(s) for retry.[/green]",
@@ -202,8 +170,8 @@ def run_apply(
         raise typer.Exit(code=1)
 
     if export_prompt:
-        from aptivi.agents.commands import build_manual_command
-        from aptivi.execution.manual import export_application_prompt
+        from aptivi.domain.apply.manual import export_application_prompt
+        from aptivi.ml.agents.commands import build_manual_command
         prompt_file = export_application_prompt(
             url,
             min_score=min_score,
@@ -233,7 +201,7 @@ def run_apply(
 
         return
 
-    from aptivi.execution.runner import main as apply_main
+    from aptivi.domain.apply.runner import main as apply_main
 
     console.print(
         "\n[bold blue]Launching Auto-Apply[/bold blue]",

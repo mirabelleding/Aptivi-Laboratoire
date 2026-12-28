@@ -10,16 +10,16 @@ from pathlib import Path
 from aptivi.config import loaders as config_loaders
 from aptivi.config import paths as config_paths
 from aptivi.config import settings as config_settings
-from aptivi.memory import knowledge, views
-from aptivi.memory.accounts import (
+from aptivi.domain.knowledge import knowledge, views
+from aptivi.domain.knowledge.accounts import (
     SCHEMA as ACCOUNTS_SCHEMA,
 )
-from aptivi.memory.accounts import (
+from aptivi.domain.knowledge.accounts import (
     known_accounts,
     record_accounts,
 )
-from aptivi.memory.experience import store as experience_store
-from aptivi.memory.reflection import (
+from aptivi.domain.knowledge.experience import store as experience_store
+from aptivi.domain.knowledge.reflection import (
     normalize,
     parse_reflection,
 )

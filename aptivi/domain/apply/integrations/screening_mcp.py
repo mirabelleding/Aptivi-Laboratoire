@@ -4,7 +4,7 @@ import sqlite3
 from mcp.server import MCPServer
 
 from aptivi.config import paths as config_paths
-from aptivi.memory.retrieval.retriever import SemanticRetriever
+from aptivi.domain.knowledge.retrieval.retriever import SemanticRetriever
 
 
 def build_server(

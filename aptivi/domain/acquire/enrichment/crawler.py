@@ -8,23 +8,23 @@ from urllib.parse import urljoin
 from playwright.sync_api import sync_playwright
 from sqlalchemy import Connection, select
 
-from aptivi.acquisition.enrichment.extraction import (
+from aptivi.domain.acquire.enrichment.extraction import (
     collect_detail_intelligence,
     extract_apply_url_deterministic,
     extract_description_deterministic,
     extract_from_json_ld,
     extract_with_llm,
 )
-from aptivi.acquisition.enrichment.persistence import (
+from aptivi.domain.acquire.enrichment.persistence import (
     pending_detail_jobs,
     pending_fields,
     persist_detail,
 )
-from aptivi.acquisition.enrichment.resolution import (
+from aptivi.domain.acquire.enrichment.resolution import (
     resolve_all_urls,
     resolve_wttj_urls,
 )
-from aptivi.acquisition.requirements import valid_destination
+from aptivi.domain.acquire.requirements import valid_destination
 from aptivi.runtime.network import parse_proxy
 from aptivi.runtime.rate_limit import RateLimited, browser_budget
 from aptivi.vacancies.database import pipeline_connection

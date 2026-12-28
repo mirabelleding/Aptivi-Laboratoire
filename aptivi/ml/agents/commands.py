@@ -1,9 +1,9 @@
 import shlex
 from pathlib import Path
 
-from aptivi.agents.backends import get_agent_backend
-from aptivi.agents.mcp import _build_codex_overrides
 from aptivi.config import paths as config_paths
+from aptivi.ml.agents.backends import get_agent_backend
+from aptivi.ml.agents.mcp import _build_codex_overrides
 from aptivi.runtime.browser import BASE_CDP_PORT
 
 

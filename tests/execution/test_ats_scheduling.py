@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from aptivi.execution.claims import (
+from aptivi.domain.apply.claims import (
     acquire_job,
     ats_provider,
     mark_result,

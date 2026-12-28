@@ -6,10 +6,6 @@ import click
 import typer
 from rich import get_console
 
-from aptivi.cli.options import (
-    DiscoverySources,
-    Workers,
-)
 from aptivi.config.environ import load_env
 from aptivi.config.loaders import load_search_config
 from aptivi.config.schemas import ConfigError, validate_sources
@@ -61,8 +57,8 @@ def _execute_preparation(
 
 
 def run_acquire(
-    workers: Workers = 1,
-    source: DiscoverySources = None,
+    workers: int = 1,
+    source: list[str] | None = None,
 ) -> None:
     """Discover, reconcile and enrich vacancies."""
     _execute_preparation(

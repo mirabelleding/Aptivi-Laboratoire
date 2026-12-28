@@ -20,9 +20,9 @@ def discover(
 ) -> dict:
     from importlib import import_module
 
-    from aptivi.acquisition.discovery.results import DiscoveryResult, summarize
     from aptivi.config.loaders import load_search_config
     from aptivi.config.schemas import validate_sources
+    from aptivi.domain.acquire.discovery.results import DiscoveryResult, summarize
     from aptivi.ui.discovery import render_summary
 
     search = load_search_config()
@@ -58,9 +58,9 @@ def discover(
         try:
             runner = getattr(
                 import_module(
-                    f"aptivi.acquisition.discovery.ats.{source}"
+                    f"aptivi.domain.acquire.discovery.ats.{source}"
                     if source in {"greenhouse", "lever", "ashby"}
-                    else f"aptivi.acquisition.discovery.{source}"
+                    else f"aptivi.domain.acquire.discovery.{source}"
                 ),
                 runners[source],
             )
@@ -107,7 +107,7 @@ def run_acquisition(
     stop_event: Event | None = None,
 ) -> dict:
     """Resolve discovered identities before retrieving missing fields."""
-    from aptivi.acquisition.enrichment.crawler import run_enrichment
+    from aptivi.domain.acquire.enrichment.crawler import run_enrichment
     from aptivi.vacancies.database import pipeline_connection
     from aptivi.vacancies.reconciliation import retry_identity_holds
 

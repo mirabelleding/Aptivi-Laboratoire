@@ -1,12 +1,12 @@
 from sqlalchemy import select
 
-from aptivi.acquisition.enrichment.persistence import (
+from aptivi.domain.acquire.enrichment.persistence import (
     pending_detail_jobs,
     pending_fields,
     persist_detail,
 )
-from aptivi.acquisition.requirements import missing_fields
-from aptivi.execution.claims import acquire_job
+from aptivi.domain.acquire.requirements import missing_fields
+from aptivi.domain.apply.claims import acquire_job
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.reconciliation import reconcile_batch
 from aptivi.vacancies.repository import get_jobs_by_stage
@@ -56,7 +56,7 @@ def test_detail_extraction_only_requests_missing_fields(monkeypatch):
     from contextlib import nullcontext
     from types import SimpleNamespace
 
-    from aptivi.acquisition.enrichment import crawler
+    from aptivi.domain.acquire.enrichment import crawler
 
     url = "https://example.org/jobs/123"
     page = SimpleNamespace(

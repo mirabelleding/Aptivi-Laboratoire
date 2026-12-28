@@ -4,9 +4,9 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import Connection, and_, func, or_, select
 
-from aptivi.acquisition.requirements import ready_for_scoring
 from aptivi.config import loaders as config_loaders
 from aptivi.config import settings as config_settings
+from aptivi.domain.acquire.requirements import ready_for_scoring
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.employers import resolve_employer_scope
 from aptivi.vacancies.fit import scoring_weights, with_fit_score

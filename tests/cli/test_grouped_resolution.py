@@ -1,14 +1,14 @@
 import pytest
 import typer
 
-from aptivi.cli.resolve import (
-    resolve_interactively,
-    select_issues,
-)
 from aptivi.config import loaders as config_loaders
-from aptivi.memory.retrieval.corpus import (
+from aptivi.domain.knowledge.retrieval.corpus import (
     HEADER,
     parse_answers,
+)
+from aptivi.domain.knowledge.services import (
+    resolve_interactively,
+    select_issues,
 )
 
 ISSUES = [

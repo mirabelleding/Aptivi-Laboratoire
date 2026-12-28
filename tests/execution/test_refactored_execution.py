@@ -2,18 +2,18 @@ import ast
 from pathlib import Path
 from unittest.mock import Mock
 
-from aptivi.agents.claude_events import ClaudeParser
-from aptivi.agents.codex_events import CodexParser
-from aptivi.agents.events import (
+from aptivi.domain.apply import chrome
+from aptivi.ml.agents.claude_events import ClaudeParser
+from aptivi.ml.agents.codex_events import CodexParser
+from aptivi.ml.agents.events import (
     MessageEvent,
     QuotaEvent,
     SubmissionRiskEvent,
     ToolEvent,
     UsageEvent,
 )
-from aptivi.agents.usage import TokenUsage
-from aptivi.execution import chrome
-from aptivi.llm.parsing import (
+from aptivi.ml.agents.usage import TokenUsage
+from aptivi.ml.llm.parsing import (
     extract_scraping_json,
 )
 from aptivi.ui.application import ApplicationDashboard
@@ -120,7 +120,7 @@ def test_parsing_modes_retain_distinct_recovery_strategies():
 
 
 def test_application_session_is_not_a_monolithic_function():
-    from aptivi.execution import session
+    from aptivi.domain.apply import session
     tree = ast.parse(
         Path(session.__file__).read_text(encoding="utf-8"),
     )

@@ -73,5 +73,5 @@ def test_initialize_environment_without_database_creation(
 
 
 def test_memory_database_location(tmp_path):
-    from aptivi.memory.store import Memory
+    from aptivi.domain.knowledge.store import Memory
     assert Memory(tmp_path).database == tmp_path / "db" / "memory.db"

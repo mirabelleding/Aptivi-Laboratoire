@@ -1,15 +1,13 @@
 import sqlite3
-from pathlib import Path
 
-import numpy as np
 import pytest
 
-from aptivi.memory.retrieval.corpus import (
+from aptivi.domain.knowledge.retrieval.corpus import (
     HEADER,
     append_answer,
     parse_answers,
 )
-from aptivi.memory.retrieval.retriever import SemanticRetriever
+from aptivi.domain.knowledge.retrieval.retriever import SemanticRetriever
 
 ANSWER = 'I use Python.  Two spaces remain.\n\nSecond paragraph.\n- Exact bullet.'
 
@@ -182,12 +180,12 @@ def test_model_change_reembeds(tmp_path, bank):
 
 
 def test_mcp_config_for_both_backends(monkeypatch, tmp_path):
-    from aptivi.agents.mcp import (
+    from aptivi.config import paths as config_paths
+    from aptivi.config import settings as config_settings
+    from aptivi.ml.agents.mcp import (
         _build_codex_overrides,
         _build_mcp_config,
     )
-    from aptivi.config import paths as config_paths
-    from aptivi.config import settings as config_settings
     monkeypatch.setattr(config_paths, 'APP_DIR', tmp_path)
     monkeypatch.setattr(config_settings, 'SIMPLIFY_ENABLED', False)
     monkeypatch.setenv('APTIVI_GMAIL_ENABLED', 'false')
@@ -195,7 +193,7 @@ def test_mcp_config_for_both_backends(monkeypatch, tmp_path):
 
     assert server['args'] == [
         '-m',
-        'aptivi.integrations.screening_mcp',
+        'aptivi.domain.apply.integrations.screening_mcp',
     ]
     assert server['env']['APTIVI_DIR'] == str(tmp_path)
     args = _build_codex_overrides(9222)
@@ -210,7 +208,7 @@ def test_mcp_config_for_both_backends(monkeypatch, tmp_path):
 
 def test_mcp_tool_registration(tmp_path):
     pytest.importorskip('mcp')
-    from aptivi.integrations.screening_mcp import build_server
+    from aptivi.domain.apply.integrations.screening_mcp import build_server
     assert build_server(
         SemanticRetriever(tmp_path, use_embeddings=False),
     ) is not None

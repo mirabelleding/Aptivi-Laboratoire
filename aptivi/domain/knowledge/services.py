@@ -11,11 +11,11 @@ import typer
 
 from aptivi.config import loaders as config_loaders
 from aptivi.config.environ import load_env
-from aptivi.memory.knowledge import Resolution, build_changes
-from aptivi.memory.retrieval.corpus import (
+from aptivi.domain.knowledge.knowledge import Resolution, build_changes
+from aptivi.domain.knowledge.retrieval.corpus import (
     parse_answers,
 )
-from aptivi.memory.store import Memory, read_open_issues
+from aptivi.domain.knowledge.store import Memory
 
 
 def run_knowledge() -> None:

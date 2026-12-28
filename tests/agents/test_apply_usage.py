@@ -1,9 +1,9 @@
 import pytest
 
-from aptivi.agents.usage import (
+from aptivi.ml.agents.usage import (
     TokenUsage,
-    is_usage_exhausted,
     is_quota_exhaustion_event,
+    is_usage_exhausted,
     may_have_submitted,
     normalize_token_usage,
 )

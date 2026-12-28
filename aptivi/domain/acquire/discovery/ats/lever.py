@@ -1,12 +1,12 @@
 from threading import Event
 
-from aptivi.acquisition.discovery.ats.crawler import (
+from aptivi.domain.acquire.discovery.ats.crawler import (
     fetch_json,
     normalized_job,
     plain_text,
     run_ats_crawl,
 )
-from aptivi.acquisition.discovery.ats.lifecycle import timestamp
+from aptivi.domain.acquire.discovery.ats.lifecycle import timestamp
 from aptivi.vacancies.observations import DiscoveryRun
 
 

@@ -2,10 +2,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from aptivi.agents.backends import get_agent_backend
 from aptivi.config import selection
 from aptivi.config.schemas import ConfigError, SearchConfig, validate_config
-from aptivi.llm import providers
+from aptivi.ml.agents.backends import get_agent_backend
+from aptivi.ml.llm import providers
 from aptivi.runtime import capabilities
 
 

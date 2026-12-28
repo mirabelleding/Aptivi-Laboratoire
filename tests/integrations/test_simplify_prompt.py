@@ -7,7 +7,7 @@ import pytest
 from aptivi.config import loaders as config_loaders
 from aptivi.config import paths as config_paths
 from aptivi.config import settings as config_settings
-from aptivi.execution.prompt import builder as prompt
+from aptivi.domain.apply.prompt import builder as prompt
 
 
 def _read_configuration(*, ignore_dotenv: bool = False):

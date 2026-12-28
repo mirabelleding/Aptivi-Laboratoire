@@ -110,13 +110,13 @@ def run_check(check_boards: bool = False) -> None:
             ),
         )
 
-    from aptivi.acquisition.discovery.ats.crawler import load_employers
     from aptivi.config.schemas import (
         ConfigError,
         ExecutionSettings,
         validate_config,
     )
     from aptivi.config.settings import DEFAULTS
+    from aptivi.domain.acquire.discovery.ats.crawler import load_employers
 
     try:
         validate_config(
@@ -167,7 +167,7 @@ def run_check(check_boards: bool = False) -> None:
         == "true"
     ):
         try:
-            from aptivi.integrations.gmail_mcp import mailbox_status
+            from aptivi.domain.apply.integrations.gmail_mcp import mailbox_status
             info = mailbox_status()
             status = info.get("status", "gmail_unavailable")
             results.append(
@@ -225,14 +225,14 @@ def run_check(check_boards: bool = False) -> None:
     if check_boards:
         from importlib import import_module
 
-        from aptivi.acquisition.discovery.ats.crawler import (
+        from aptivi.domain.acquire.discovery.ats.crawler import (
             check_boards as probe_boards,
         )
 
         for provider in ("greenhouse", "lever", "ashby"):
             try:
                 fetch = import_module(
-                    f"aptivi.acquisition.discovery.ats.{provider}",
+                    f"aptivi.domain.acquire.discovery.ats.{provider}",
                 ).fetch_board
 
                 for board in probe_boards(provider, fetch):

@@ -3,13 +3,13 @@ from datetime import datetime, timezone
 import pytest
 from sqlalchemy import select
 
-from aptivi.acquisition.discovery.ats.lifecycle import (
+from aptivi.domain.acquire.discovery.ats.lifecycle import (
     fresh_enough,
     reconcile_snapshot,
     record_health,
     timestamp,
 )
-from aptivi.acquisition.discovery.locations import location_matches
+from aptivi.domain.acquire.discovery.locations import location_matches
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.schema import (
     ats_board_health,

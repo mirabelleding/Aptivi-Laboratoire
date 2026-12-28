@@ -6,15 +6,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from aptivi.memory.retrieval.corpus import (
+from aptivi.domain.knowledge.retrieval.corpus import (
     HEADER,
     append_answer,
     parse_answers,
 )
-from aptivi.memory.views import _atomic_write
+from aptivi.domain.knowledge.views import _atomic_write
 
 if TYPE_CHECKING:
-    from aptivi.memory.store import Memory
+    from aptivi.domain.knowledge.store import Memory
 
 
 _CHECKED = re.compile(

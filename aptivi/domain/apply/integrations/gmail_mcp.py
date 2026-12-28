@@ -10,12 +10,12 @@ from email.parser import BytesParser
 
 from mcp.server import MCPServer
 
-from aptivi.integrations.gmail import (
+from aptivi.domain.apply.integrations.gmail import (
     MailboxAuthorizationError,
     MailboxMismatchError,
     get_gmail_service,
 )
-from aptivi.integrations.recruitment_mail import poll_mailbox
+from aptivi.domain.apply.integrations.recruitment_mail import poll_mailbox
 
 _HEADERS = ("From", "To", "Subject", "Date")
 _MAX_BODY_CHARS = 50_000

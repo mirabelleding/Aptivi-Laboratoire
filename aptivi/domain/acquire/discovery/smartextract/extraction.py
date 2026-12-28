@@ -2,9 +2,9 @@ import logging
 
 from bs4 import BeautifulSoup
 
-from aptivi.acquisition.discovery.smartextract.cleaning import clean_page_html
-from aptivi.acquisition.discovery.smartextract.strategy import ask_llm
-from aptivi.llm.parsing import (
+from aptivi.domain.acquire.discovery.smartextract.cleaning import clean_page_html
+from aptivi.domain.acquire.discovery.smartextract.strategy import ask_llm
+from aptivi.ml.llm.parsing import (
     extract_scraping_json as extract_json,
 )
 from aptivi.vacancies.employers import employer_name

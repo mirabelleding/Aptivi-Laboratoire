@@ -4,8 +4,8 @@ from unittest.mock import Mock
 import pytest
 from sqlalchemy import func, select
 
-from aptivi.execution.claims import register_employer_claim_predicate
-from aptivi.integrations import recruitment_mail as mail
+from aptivi.domain.apply.claims import register_employer_claim_predicate
+from aptivi.domain.apply.integrations import recruitment_mail as mail
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.employers import resolve_employer_scope
 from aptivi.vacancies.schema import applications

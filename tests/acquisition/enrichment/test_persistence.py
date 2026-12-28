@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy.exc import CompileError
 
-from aptivi.acquisition.enrichment.persistence import persist_detail
+from aptivi.domain.acquire.enrichment.persistence import persist_detail
 from aptivi.vacancies.database import pipeline_connection
 
 

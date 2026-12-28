@@ -5,7 +5,7 @@ from contextlib import closing
 from pathlib import Path
 
 from aptivi.core.exceptions import KnowledgeSourceChanged
-from aptivi.memory.retrieval.corpus import (
+from aptivi.domain.knowledge.retrieval.corpus import (
     CorpusEntry,
     digest,
 )

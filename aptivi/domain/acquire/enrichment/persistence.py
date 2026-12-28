@@ -1,7 +1,7 @@
 from sqlalchemy import Connection, or_, select
 from sqlalchemy.exc import CompileError
 
-from aptivi.acquisition.requirements import (
+from aptivi.domain.acquire.requirements import (
     missing_fields,
     needs_enrichment,
     valid_destination,

@@ -9,24 +9,24 @@ from urllib.parse import quote_plus
 import yaml
 from sqlalchemy import Connection
 
-from aptivi.acquisition.discovery.locations import location_matches
-from aptivi.acquisition.discovery.smartextract.cleaning import clean_page_html
-from aptivi.acquisition.discovery.smartextract.extraction import (
+from aptivi.config import loaders as config_loaders
+from aptivi.config.paths import CONFIG_DIR
+from aptivi.domain.acquire.discovery.locations import location_matches
+from aptivi.domain.acquire.discovery.smartextract.cleaning import clean_page_html
+from aptivi.domain.acquire.discovery.smartextract.extraction import (
     execute_api_response,
     execute_css_selectors,
     execute_json_ld,
 )
-from aptivi.acquisition.discovery.smartextract.intelligence import (
+from aptivi.domain.acquire.discovery.smartextract.intelligence import (
     collect_page_intelligence,
 )
-from aptivi.acquisition.discovery.smartextract.strategy import (
+from aptivi.domain.acquire.discovery.smartextract.strategy import (
     STRATEGY_PROMPT,
     ask_llm,
     format_strategy_briefing,
 )
-from aptivi.config import loaders as config_loaders
-from aptivi.config.paths import CONFIG_DIR
-from aptivi.llm.parsing import (
+from aptivi.ml.llm.parsing import (
     extract_scraping_json as extract_json,
 )
 from aptivi.vacancies.database import pipeline_connection

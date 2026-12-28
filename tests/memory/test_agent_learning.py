@@ -2,8 +2,8 @@ import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
-from aptivi.memory.reflection import parse_reflection
-from aptivi.memory.store import Memory
+from aptivi.domain.knowledge.reflection import parse_reflection
+from aptivi.domain.knowledge.store import Memory
 
 PROFILE = {
     "portal_credentials": {
@@ -465,7 +465,7 @@ def test_generated_prompt_uses_scoped_context_and_stable_prefix(
     from aptivi.config import loaders as config_loaders
     from aptivi.config import paths as config_paths
     from aptivi.config import settings as config_settings
-    from aptivi.execution.prompt import builder as prompt
+    from aptivi.domain.apply.prompt import builder as prompt
 
     monkeypatch.setattr(config_paths, "APP_DIR", tmp_path)
     monkeypatch.setattr(config_settings, "SIMPLIFY_ENABLED", True)

@@ -29,7 +29,7 @@ def build_simplify_mcp_config(cdp_port: int) -> dict:
         "command": sys.executable,
         "args": [
             "-m",
-            "aptivi.integrations.simplify_mcp",
+            "aptivi.domain.apply.integrations.simplify_mcp",
             "--cdp-port",
             str(cdp_port),
         ],
@@ -55,7 +55,7 @@ def build_gmail_override_args(mail_context: str = "") -> list[str]:
         f"mcp_servers.gmail.command={json.dumps(sys.executable)}",
         "-c",
         'mcp_servers.gmail.args=["-m", '
-        '"aptivi.integrations.gmail_mcp"]',
+        '"aptivi.domain.apply.integrations.gmail_mcp"]',
         "-c",
         (
             "mcp_servers.gmail.env.APTIVI_DIR="
@@ -77,7 +77,7 @@ def build_screening_mcp_config() -> dict:
         "command": sys.executable,
         "args": [
             "-m",
-            "aptivi.integrations.screening_mcp",
+            "aptivi.domain.apply.integrations.screening_mcp",
         ],
         "env": {"APTIVI_DIR": str(config_paths.APP_DIR.resolve())},
     }
@@ -127,7 +127,7 @@ def _build_mcp_config(cdp_port: int, mail_context: str = "") -> dict:
             "command": sys.executable,
             "args": [
                 "-m",
-                "aptivi.integrations.gmail_mcp",
+                "aptivi.domain.apply.integrations.gmail_mcp",
             ],
             "env": {
                 "APTIVI_DIR": str(config_paths.APP_DIR.resolve()),

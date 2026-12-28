@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, Mock
 import pytest
 from playwright.sync_api import Error, TimeoutError, sync_playwright
 
-from aptivi.integrations import simplify
+from aptivi.domain.apply.integrations import simplify
 
 
 @pytest.fixture(scope="module")

@@ -9,8 +9,8 @@ from alchemy_reflection import Database
 from sqlalchemy import URL, Connection, event, inspect
 from sqlalchemy.exc import OperationalError
 
-from aptivi.acquisition.requirements import valid_destination
 from aptivi.config.paths import PIPELINE_DB_PATH
+from aptivi.domain.acquire.requirements import valid_destination
 from aptivi.runtime.security import private_directory
 from aptivi.vacancies.schema import initialize_schema, metadata
 

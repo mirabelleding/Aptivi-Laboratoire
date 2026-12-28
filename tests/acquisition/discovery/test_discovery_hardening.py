@@ -21,7 +21,7 @@ def reset_budgets():
 
 
 def test_workday_pagination_failure_retains_first_page(monkeypatch):
-    from aptivi.acquisition.discovery import workday
+    from aptivi.domain.acquire.discovery import workday
     monkeypatch.setattr(
         config_loaders,
         "load_search_config",
@@ -58,7 +58,7 @@ def test_workday_pagination_failure_retains_first_page(monkeypatch):
 def test_workday_initial_failure_distinguished_from_empty(
     monkeypatch,
 ):
-    from aptivi.acquisition.discovery import workday
+    from aptivi.domain.acquire.discovery import workday
     monkeypatch.setattr(
         config_loaders,
         "load_search_config",
@@ -94,7 +94,7 @@ def test_workday_details_reused_across_queries(
     monkeypatch,
     workday_conn,
 ):
-    from aptivi.acquisition.discovery import workday
+    from aptivi.domain.acquire.discovery import workday
     conn = workday_conn
     employer = {
         "name": "Acme",
@@ -147,7 +147,7 @@ def test_jobspy_one_limited_board_does_not_discard_other_board(
     pytest.importorskip("jobspy")
     import pandas as pd
 
-    from aptivi.acquisition.discovery import jobspy
+    from aptivi.domain.acquire.discovery import jobspy
     calls = []
     def scrape(**kwargs):
         site = kwargs["site_name"][0]
@@ -172,7 +172,7 @@ def test_jobspy_one_limited_board_does_not_discard_other_board(
 
 
 def test_enrichment_defers_after_429_without_new_navigation():
-    from aptivi.acquisition.enrichment import crawler
+    from aptivi.domain.acquire.enrichment import crawler
     calls = []
     class Page:
         def goto(self, url, **kwargs):
@@ -195,7 +195,7 @@ def test_enrichment_defers_after_429_without_new_navigation():
 
 
 def test_partial_failure_counts():
-    from aptivi.acquisition.discovery.results import DiscoveryResult
+    from aptivi.domain.acquire.discovery.results import DiscoveryResult
     result = DiscoveryResult.from_provider(
         "workday",
         {

@@ -1,6 +1,5 @@
 import pytest
 
-from aptivi.acquisition.discovery.results import DiscoveryResult, summarize
 from aptivi.config.schemas import (
     ConfigError,
     EmployerRegistry,
@@ -10,6 +9,7 @@ from aptivi.config.schemas import (
     validate_config,
     validate_sources,
 )
+from aptivi.domain.acquire.discovery.results import DiscoveryResult, summarize
 
 
 def test_config_preserves_dynamic_mappings_without_mutating():

@@ -8,20 +8,20 @@ from unittest.mock import Mock
 
 import pytest
 
-from aptivi.agents.claude_events import ClaudeParser
-from aptivi.agents.codex_events import CodexParser
-from aptivi.agents.events import (
+from aptivi.config import settings as config_settings
+from aptivi.domain.apply import session
+from aptivi.domain.apply import watchdog as module
+from aptivi.domain.apply.outcomes import classify_result
+from aptivi.domain.apply.watchdog import (
+    ExecutionTimeoutError,
+    ExecutionWatchdog,
+)
+from aptivi.ml.agents.claude_events import ClaudeParser
+from aptivi.ml.agents.codex_events import CodexParser
+from aptivi.ml.agents.events import (
     ProgressEvent,
     ToolEvent,
     ToolLifecycleEvent,
-)
-from aptivi.config import settings as config_settings
-from aptivi.execution import session
-from aptivi.execution import watchdog as module
-from aptivi.execution.outcomes import classify_result
-from aptivi.execution.watchdog import (
-    ExecutionTimeoutError,
-    ExecutionWatchdog,
 )
 
 

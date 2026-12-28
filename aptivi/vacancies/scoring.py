@@ -6,10 +6,10 @@ from threading import Event
 from sqlalchemy import Connection, select
 from sqlalchemy.dialects.sqlite import insert
 
-from aptivi.acquisition.requirements import ready_for_scoring
 from aptivi.config.loaders import load_search_config
 from aptivi.config.schemas import ConfigError
-from aptivi.llm.factory import get_client
+from aptivi.domain.acquire.requirements import ready_for_scoring
+from aptivi.ml.llm.factory import get_client
 from aptivi.runtime.resume import load_resume_text
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.queue import is_current_work_item, prepare_work_queue

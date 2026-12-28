@@ -7,14 +7,12 @@ import pytest
 
 from aptivi.config import loaders as config_loaders
 from aptivi.config import paths as config_paths
-from aptivi.execution.diagnostics import (
+from aptivi.core.exceptions import ApplicationLockError
+from aptivi.domain.apply.diagnostics import (
     initialize_worker_logs,
     run_logging,
 )
-from aptivi.execution.lifecycle import (
-    ApplicationLockError,
-    application_run_lock,
-)
+from aptivi.domain.apply.lifecycle import application_run_lock
 
 
 def test_lock_rejects_other_process_and_releases(tmp_path):
@@ -22,7 +20,7 @@ def test_lock_rejects_other_process_and_releases(tmp_path):
         sys.executable,
         "-c",
         "import sys; from pathlib import Path; "
-        "from aptivi.execution.lifecycle "
+        "from aptivi.domain.apply.lifecycle "
         "import application_run_lock; "
         "lock = application_run_lock(Path(sys.argv[1])); "
         "lock.__enter__(); lock.__exit__(None, None, None)",
@@ -37,7 +35,7 @@ def test_lock_rejects_other_process_and_releases(tmp_path):
         )
 
         assert result.returncode != 0
-        assert "RunAlreadyActiveError" in result.stderr
+        assert ApplicationLockError.__name__ in result.stderr
 
     result = subprocess.run(command, capture_output=True, text=True)
 
@@ -127,7 +125,7 @@ def test_runner_rejects_second_run_before_creating_logs(
     tmp_path,
     monkeypatch,
 ):
-    from aptivi.execution import runner
+    from aptivi.domain.apply import runner
 
     monkeypatch.setattr(config_paths, "APP_DIR", tmp_path)
     monkeypatch.setattr(config_paths, "LOG_DIR", tmp_path / "logs")
@@ -160,7 +158,7 @@ def test_runner_rejects_second_run_before_creating_logs(
 
 
 def test_empty_worker_writes_diagnostics(tmp_path, monkeypatch):
-    from aptivi.execution import worker
+    from aptivi.domain.apply import worker
 
     monkeypatch.setattr(config_loaders, "load_profile", lambda: {})
     monkeypatch.setattr(worker, "acquire_job", lambda **kwargs: None)
@@ -184,7 +182,7 @@ def test_empty_worker_writes_diagnostics(tmp_path, monkeypatch):
 
 
 def test_acquisition_failure_is_logged(tmp_path, monkeypatch):
-    from aptivi.execution import worker
+    from aptivi.domain.apply import worker
 
     monkeypatch.setattr(config_loaders, "load_profile", lambda: {})
 

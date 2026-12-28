@@ -1,8 +1,8 @@
 import logging
 
-from aptivi.llm.client import LLMClient
-from aptivi.llm.codex import CodexLLMClient
-from aptivi.llm.providers import _detect_provider
+from aptivi.ml.llm.client import LLMClient
+from aptivi.ml.llm.codex import CodexLLMClient
+from aptivi.ml.llm.providers import _detect_provider
 
 log = logging.getLogger(__name__)
 

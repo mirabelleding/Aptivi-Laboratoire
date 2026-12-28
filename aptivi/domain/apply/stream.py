@@ -4,9 +4,14 @@ import json
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from aptivi.agents.claude_events import ClaudeParser
-from aptivi.agents.codex_events import CodexParser
-from aptivi.agents.events import (
+from aptivi.config import settings as config_settings
+from aptivi.domain.apply import telemetry
+from aptivi.domain.apply.control import RunControl
+from aptivi.domain.apply.watchdog import ExecutionWatchdog
+from aptivi.domain.knowledge.store import record_agent_reflection
+from aptivi.ml.agents.claude_events import ClaudeParser
+from aptivi.ml.agents.codex_events import CodexParser
+from aptivi.ml.agents.events import (
     LogEvent,
     MessageEvent,
     ProgressEvent,
@@ -16,15 +21,10 @@ from aptivi.agents.events import (
     ToolLifecycleEvent,
     UsageEvent,
 )
-from aptivi.agents.usage import (
+from aptivi.ml.agents.usage import (
     is_quota_exhaustion_event,
     normalize_token_usage,
 )
-from aptivi.config import settings as config_settings
-from aptivi.execution import telemetry
-from aptivi.execution.control import RunControl
-from aptivi.execution.watchdog import ExecutionWatchdog
-from aptivi.memory.store import record_agent_reflection
 from aptivi.ui.application import ApplicationDashboard
 
 

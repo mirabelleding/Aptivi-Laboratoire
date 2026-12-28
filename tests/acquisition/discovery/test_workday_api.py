@@ -2,7 +2,7 @@ import json
 from contextlib import contextmanager
 from types import SimpleNamespace
 
-from aptivi.acquisition.discovery import workday_api
+from aptivi.domain.acquire.discovery import workday_api
 
 
 def test_workday_transport_uses_shared_budget(monkeypatch):

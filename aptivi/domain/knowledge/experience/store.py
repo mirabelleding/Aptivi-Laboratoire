@@ -7,12 +7,12 @@ from itertools import groupby
 from pathlib import Path
 from random import Random
 
-from aptivi.memory.experience.reward import (
+from aptivi.domain.knowledge.experience.reward import (
     METRICS,
     efficiency_reward,
     success_reward,
 )
-from aptivi.memory.experience.selection import (
+from aptivi.domain.knowledge.experience.selection import (
     Candidate,
     Posterior,
     rank_candidates,

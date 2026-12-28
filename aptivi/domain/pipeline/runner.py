@@ -12,7 +12,7 @@ from rich.table import Column, Table
 from aptivi.config.environ import (
     initialize_environment,
 )
-from aptivi.pipeline.stages import (
+from aptivi.domain.pipeline.stages import (
     _STAGE_RUNNERS,
     _UPSTREAM,
     STAGE_META,

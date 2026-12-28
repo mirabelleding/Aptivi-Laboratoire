@@ -4,12 +4,12 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
-from aptivi.acquisition.discovery import workday
-from aptivi.acquisition.discovery.ats import greenhouse
-from aptivi.acquisition.discovery.ats.crawler import run_ats_crawl
-from aptivi.acquisition.enrichment import crawler, resolution
 from aptivi.config import loaders
-from aptivi.pipeline import runner
+from aptivi.domain.acquire.discovery import workday
+from aptivi.domain.acquire.discovery.ats import greenhouse
+from aptivi.domain.acquire.discovery.ats.crawler import run_ats_crawl
+from aptivi.domain.acquire.enrichment import crawler, resolution
+from aptivi.domain.pipeline import runner
 from aptivi.vacancies import database as _database
 from aptivi.vacancies import scoring
 from aptivi.vacancies.database import pipeline_connection
@@ -88,7 +88,7 @@ def test_jobspy_stores_stage_rows(database):
     pytest.importorskip("jobspy")
     import pandas as pd
 
-    from aptivi.acquisition.discovery.jobspy import store_jobspy_results
+    from aptivi.domain.acquire.discovery.jobspy import store_jobspy_results
 
     records = pd.DataFrame([
         {

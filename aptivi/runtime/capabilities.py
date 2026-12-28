@@ -7,7 +7,7 @@ from rich.console import Console
 from aptivi.config import environ as config_environment
 from aptivi.config import selection as config_selection
 from aptivi.config.schemas import ConfigError
-from aptivi.llm.providers import _detect_provider
+from aptivi.ml.llm.providers import _detect_provider
 from aptivi.runtime import browser as runtime_browser
 
 TIER_LABELS = {

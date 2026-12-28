@@ -5,13 +5,13 @@ import sys
 import pytest
 import typer
 
-from aptivi._cli import resolve as knowledge_resolution
-from aptivi.cli.resolve import (
+from aptivi.config import loaders as config_loaders
+from aptivi.domain.knowledge import services as knowledge_resolution
+from aptivi.domain.knowledge.retrieval.corpus import parse_answers
+from aptivi.domain.knowledge.services import (
     resolve_interactively,
 )
-from aptivi.config import loaders as config_loaders
-from aptivi.memory.retrieval.corpus import parse_answers
-from aptivi.memory.store import Memory
+from aptivi.domain.knowledge.store import Memory
 
 ISSUE = {
     'id': 'notice-period',

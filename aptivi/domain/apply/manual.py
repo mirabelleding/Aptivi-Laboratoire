@@ -5,14 +5,14 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from aptivi.agents.mcp import _build_mcp_config
 from aptivi.config import loaders as config_loaders
 from aptivi.config import paths as config_paths
-from aptivi.execution.claims import (
+from aptivi.domain.apply.claims import (
     acquire_job,
     release_quota_job,
 )
-from aptivi.execution.prompt import builder as prompt_mod
+from aptivi.domain.apply.prompt import builder as prompt_mod
+from aptivi.ml.agents.mcp import _build_mcp_config
 from aptivi.runtime.browser import BASE_CDP_PORT
 from aptivi.runtime.security import (
     known_secrets,

@@ -7,17 +7,17 @@ from pathlib import Path
 import numpy as np
 
 from aptivi.config.paths import memory_db_path
-from aptivi.memory.retrieval.corpus import (
+from aptivi.domain.knowledge.retrieval.corpus import (
     digest,
     normalize,
     parse_answers,
 )
-from aptivi.memory.retrieval.encoder import (
+from aptivi.domain.knowledge.retrieval.encoder import (
     EmbeddingEncoder,
     LocalEmbeddingEncoder,
     _normalize_embedding,
 )
-from aptivi.memory.retrieval.vector_index import (
+from aptivi.domain.knowledge.retrieval.vector_index import (
     KnowledgeSourceChanged,
     VectorIndex,
 )

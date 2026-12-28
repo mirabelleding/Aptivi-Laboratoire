@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 
-from aptivi.memory.accounts import EVENTS, canonical_portal
+from aptivi.domain.knowledge.accounts import EVENTS, canonical_portal
 
 MARKER = re.compile(r"^REFLECTION:[ \t]*(.+)$", re.MULTILINE)
 ISSUE_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")

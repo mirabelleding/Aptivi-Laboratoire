@@ -6,10 +6,10 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 
-from aptivi.agents.backends import get_agent_backend
-from aptivi.agents.usage import normalize_token_usage
 from aptivi.config import paths as config_paths
 from aptivi.config import settings as config_settings
+from aptivi.ml.agents.backends import get_agent_backend
+from aptivi.ml.agents.usage import normalize_token_usage
 from aptivi.runtime.git import git_version
 from aptivi.vacancies.identity import canonical_job_identity
 

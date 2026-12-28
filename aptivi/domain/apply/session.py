@@ -10,26 +10,26 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from aptivi.agents.backends import AgentBackend, get_agent_backend
-from aptivi.agents.commands import _build_agent_command
-from aptivi.agents.mcp import _build_mcp_config
 from aptivi.config import loaders as config_loaders
 from aptivi.config import paths as config_paths
 from aptivi.config import settings as config_settings
-from aptivi.execution import telemetry
-from aptivi.execution.chrome import reset_worker_dir
-from aptivi.execution.control import RunControl
-from aptivi.execution.diagnostics import archive_review
-from aptivi.execution.prompt import builder as prompt_mod
-from aptivi.execution.stream import SessionStream
-from aptivi.execution.watchdog import (
+from aptivi.domain.apply import telemetry
+from aptivi.domain.apply.chrome import reset_worker_dir
+from aptivi.domain.apply.control import RunControl
+from aptivi.domain.apply.diagnostics import archive_review
+from aptivi.domain.apply.prompt import builder as prompt_mod
+from aptivi.domain.apply.stream import SessionStream
+from aptivi.domain.apply.watchdog import (
     ExecutionTimeoutError,
     ExecutionWatchdog,
 )
-from aptivi.memory.store import (
+from aptivi.domain.knowledge.store import (
     mark_agent_context_dispatched,
     record_agent_reflection,
 )
+from aptivi.ml.agents.backends import AgentBackend, get_agent_backend
+from aptivi.ml.agents.commands import _build_agent_command
+from aptivi.ml.agents.mcp import _build_mcp_config
 from aptivi.runtime.processes import _kill_process_tree
 from aptivi.runtime.security import (
     known_secrets,
@@ -354,7 +354,7 @@ def _prepare_session(
     )
 
     backend = get_agent_backend(agent, model=model)
-    from aptivi.integrations.recruitment_mail import (
+    from aptivi.domain.apply.integrations.recruitment_mail import (
         build_mail_context,
     )
     mail_context = build_mail_context(job)

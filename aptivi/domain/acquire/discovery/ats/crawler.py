@@ -14,15 +14,15 @@ import yaml
 from bs4 import BeautifulSoup
 from sqlalchemy import Connection
 
-from aptivi.acquisition.discovery.ats.lifecycle import (
+from aptivi.config import loaders as config_loaders
+from aptivi.config import paths as config_paths
+from aptivi.domain.acquire.discovery.ats.lifecycle import (
     fresh_enough,
     posting_key,
     reconcile_snapshot,
     record_health,
 )
-from aptivi.acquisition.discovery.locations import location_matches
-from aptivi.config import loaders as config_loaders
-from aptivi.config import paths as config_paths
+from aptivi.domain.acquire.discovery.locations import location_matches
 from aptivi.runtime.rate_limit import budget_for
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.exclusions import EmployerExclusions

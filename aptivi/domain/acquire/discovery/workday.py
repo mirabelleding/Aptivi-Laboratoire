@@ -9,11 +9,11 @@ from threading import Event
 import yaml
 from sqlalchemy import Connection
 
-from aptivi.acquisition.discovery import workday_cache
-from aptivi.acquisition.discovery.locations import location_matches
-from aptivi.acquisition.discovery.workday_api import workday_detail, workday_search
 from aptivi.config import loaders as config_loaders
 from aptivi.config.paths import CONFIG_DIR
+from aptivi.domain.acquire.discovery import workday_cache
+from aptivi.domain.acquire.discovery.locations import location_matches
+from aptivi.domain.acquire.discovery.workday_api import workday_detail, workday_search
 from aptivi.runtime.network import build_proxy_opener, parse_proxy
 from aptivi.runtime.rate_limit import budget_for
 from aptivi.vacancies.database import pipeline_connection

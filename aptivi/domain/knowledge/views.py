@@ -6,7 +6,7 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
-from aptivi.memory.experience import store as experience_store
+from aptivi.domain.knowledge.experience import store as experience_store
 
 
 def _markdown(value: str) -> str:
@@ -90,7 +90,7 @@ def render(
 
     lines = [
         "# Open Issues", "",
-        "Run `aptivi --agent-resolve` for applicant knowledge; "
+        "Run `aptivi knowledge` for applicant knowledge; "
         "resolve other issues offline in the instructions or code. "
         "Check an item to acknowledge resolution; unresolved issues can reopen. "
         "Deleting this file alone does not resolve issues.",

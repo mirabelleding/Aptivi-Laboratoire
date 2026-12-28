@@ -314,7 +314,7 @@ dimension and cache storage follow that model.
 
 ```python
 from aptivi.runtime import config
-from aptivi.memory.retrieval.embedding import (
+from aptivi.domain.knowledge.retrieval.embedding import (
     SemanticRetriever,
 )
 

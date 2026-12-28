@@ -1,5 +1,5 @@
 from aptivi.config import paths as config_paths
-from aptivi.memory.store import Memory, count_open_issues
+from aptivi.domain.knowledge.store import Memory, count_open_issues
 
 
 def test_count_open_issues_without_memory(tmp_path, monkeypatch):

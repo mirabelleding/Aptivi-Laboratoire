@@ -5,9 +5,9 @@ from urllib.error import HTTPError
 
 import pytest
 
-from aptivi.acquisition.discovery import workday_cache
-from aptivi.acquisition.discovery.jobspy_errors import capture_provider_errors
-from aptivi.acquisition.discovery.smartextract.intelligence import (
+from aptivi.domain.acquire.discovery import workday_cache
+from aptivi.domain.acquire.discovery.jobspy_errors import capture_provider_errors
+from aptivi.domain.acquire.discovery.smartextract.intelligence import (
     _structured_response,
     _unique_structured,
 )

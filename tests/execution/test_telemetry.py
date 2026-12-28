@@ -7,7 +7,7 @@ import pytest
 
 from aptivi.config import paths as config_paths
 from aptivi.config import settings as config_settings
-from aptivi.execution import telemetry
+from aptivi.domain.apply import telemetry
 
 RUN_ID = "20261210_192229_183225"
 JOB = {

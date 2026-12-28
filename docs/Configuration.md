@@ -109,7 +109,7 @@ APTIVI_AGENT=codex
 An explicitly configured provider, application backend or browser path must
 be valid. Automatic provider/backend detection applies only when the
 corresponding setting is absent, not when it is blank or invalid.
-`aptivi doctor` and the scoring/application gates share local capability
+`aptivi check` and the scoring/application gates share local capability
 checks. HTTP-based preparation providers are checked for configuration,
 not for remote credential validity or model availability. Codex login
 status is checked locally; application prerequisites are independent of

@@ -4,17 +4,11 @@ import logging
 from typing import Annotated
 
 import typer
-from aptivi import __version__
-from aptivi.domain.apply.services import run_apply
-from aptivi.domain.check.services import run_check
-from aptivi.domain.dashboard.services import run_dashboard
-from aptivi.domain.init.setup import run_wizard
-from aptivi.domain.knowledge.services import run_knowledge
-from aptivi.domain.pipeline.services import pipe, run_acquire, run_score
 from rich import get_console
 from rich.logging import RichHandler
 
-from .options import (
+from aptivi import __version__
+from aptivi.cli.options import (
     AgentBackend,
     AgentModel,
     ApplicationDryRun,
@@ -31,6 +25,12 @@ from .options import (
     TargetURL,
     Workers,
 )
+from aptivi.domain.apply.services import run_apply
+from aptivi.domain.check.services import run_check
+from aptivi.domain.dashboard.services import run_dashboard
+from aptivi.domain.init.setup import run_wizard
+from aptivi.domain.knowledge.services import run_knowledge
+from aptivi.domain.pipeline.services import pipe, run_acquire, run_score
 
 app = typer.Typer(
     name="aptivi",
@@ -47,6 +47,7 @@ def _version_callback(value: bool) -> None:
     if value:
         typer.echo(f"aptivi {__version__}")
         raise typer.Exit()
+
 
 @app.callback()
 def root_callback(
@@ -65,6 +66,7 @@ def root_callback(
         datefmt="%H:%M:%S",
         handlers=[RichHandler(console=get_console())],
     )
+
 
 @app.command()
 def init() -> None:
@@ -93,9 +95,9 @@ def dashboard(
         html=html,
     )
 
+
 @app.command()
-def knowledge(
-) -> None:
+def knowledge() -> None:
     """Manage applicant knowledge and resolve outstanding issues."""
     run_knowledge()
 
@@ -171,3 +173,14 @@ def apply(
         reset_failed=reset_failed,
         save_page=save_page,
     )
+
+
+app.command(
+    "pipe",
+    context_settings={
+        "allow_extra_args": True,
+        "ignore_unknown_options": True,
+        "allow_interspersed_args": False,
+    },
+    add_help_option=False,
+)(pipe)

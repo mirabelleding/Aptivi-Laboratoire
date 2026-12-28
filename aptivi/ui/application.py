@@ -11,8 +11,8 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from aptivi.agents.usage import TokenUsage
-from aptivi.execution.watchdog import elapsed_clock
+from aptivi.domain.apply.watchdog import elapsed_clock
+from aptivi.ml.agents.usage import TokenUsage
 
 logger = logging.getLogger(__name__)
 

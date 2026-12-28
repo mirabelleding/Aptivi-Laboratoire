@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import func, select
 
-from aptivi.execution.claims import register_identity_claim_predicate
+from aptivi.domain.apply.claims import register_identity_claim_predicate
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.identity import canonical_job_identity
 from aptivi.vacancies.schema import applications, job_state

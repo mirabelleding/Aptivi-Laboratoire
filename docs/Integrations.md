@@ -50,7 +50,7 @@ contact email remains separately configured under `personal.email`.
 Run the following command to initiate OAuth authorization:
 
 ```bash
-python -m aptivi.integrations.gmail
+python -m aptivi.domain.apply.integrations.gmail
 ```
 
 Authorize the dedicated Gmail account in the browser.
@@ -69,7 +69,7 @@ APTIVI_GMAIL_ENABLED=true
 
 ### Recruitment email diagnostics
 
-Run `aptivi doctor` to check the authorized mailbox. Both Codex and
+Run `aptivi check` to check the authorized mailbox. Both Codex and
 Claude receive the scoped Gmail MCP integration when enabled.
 The mailbox tool checks recent employer-related verification delivery
 metadata only, not message bodies, codes, or authentication links.
@@ -86,7 +86,7 @@ The same Gmail MCP module also supports a user-supervised correspondence
 mode with read-only email search and message-body retrieval:
 
 ```bash
-python -m aptivi.integrations.gmail_mcp --correspondence
+python -m aptivi.domain.apply.integrations.gmail_mcp --correspondence
 ```
 
 Use this mode only with a supervised MCP client. Application workers retain
@@ -156,7 +156,7 @@ Machine learning and agentic reasoning should be employed where uncertainty, con
 
 ## Module Path Migration
 
-MCP launch commands now use `aptivi.integrations` rather than
+MCP launch commands now use `aptivi.domain.apply.integrations` rather than
 `aptivi.automation.integrations`. Update any independently configured MCP
 servers to use the new paths. Existing credentials, tokens, and runtime data
 remain at their configured locations.

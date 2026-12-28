@@ -5,7 +5,7 @@ from urllib.parse import urljoin
 from playwright.sync_api import sync_playwright
 from sqlalchemy import Connection, select
 
-from aptivi.acquisition.requirements import valid_destination
+from aptivi.domain.acquire.requirements import valid_destination
 from aptivi.vacancies.reconciliation import (
     JobReconciliationError,
     matching_ids,

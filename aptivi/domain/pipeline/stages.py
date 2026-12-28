@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from threading import Event
 
-from aptivi.acquisition.runner import run_acquisition
+from aptivi.domain.acquire.runner import run_acquisition
 
 log = logging.getLogger(__name__)
 

@@ -7,18 +7,16 @@ from rich import get_console
 from rich.live import Live
 
 from aptivi.config import paths as config_paths
-from aptivi.execution import telemetry
-from aptivi.execution.chrome import BrowserManager
-from aptivi.execution.control import RunControl
-from aptivi.execution.diagnostics import (
+from aptivi.core.exceptions import ApplicationLockError
+from aptivi.domain.apply import telemetry
+from aptivi.domain.apply.chrome import BrowserManager
+from aptivi.domain.apply.control import RunControl
+from aptivi.domain.apply.diagnostics import (
     initialize_worker_logs,
     run_logging,
 )
-from aptivi.execution.lifecycle import (
-    ApplicationLockError,
-    application_run_lock,
-)
-from aptivi.execution.worker import worker_loop
+from aptivi.domain.apply.lifecycle import application_run_lock
+from aptivi.domain.apply.worker import worker_loop
 from aptivi.runtime.security import private_directory
 from aptivi.ui.application import ApplicationDashboard
 

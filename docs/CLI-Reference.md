@@ -6,8 +6,8 @@ The `aptivi` command exposes the following CLI operations.
 ```bash
 aptivi --version                # Display the installed version
 aptivi init                     # Initialize configuration
-aptivi doctor                   # Validate environment and configuration
-aptivi doctor --check-boards    # Check public ATS employer boards
+aptivi check                    # Validate environment and configuration
+aptivi check --check-boards     # Check public ATS employer boards
 ```
 
 ### Pipeline
@@ -112,8 +112,7 @@ See [Security and Privacy](https://mirabelleding.github.io/Aptivi-Laboratoire/do
 ### Agent Learning
 
 ```bash
-aptivi --agent-open-issues      # Display unresolved agent issues
-aptivi --agent-resolve          # Resolve applicant knowledge gaps interactively
+aptivi knowledge                # Resolve applicant knowledge gaps interactively
 ```
 
 The pipeline status includes the number of unresolved agent issues.
@@ -139,10 +138,10 @@ The prompt export writes the assembled application prompt with known credentials
 ### Monitoring
 
 ```bash
-aptivi status                   # Display pipeline statistics and score distributions
-aptivi status --show-sources    # Include discovery source statistics
-aptivi status --min-score 8     # Set the application readiness threshold
-aptivi dashboard                # Open the HTML dashboard
+aptivi dashboard                # Display pipeline statistics and score distributions
+aptivi dashboard --show-sources # Include discovery source statistics
+aptivi dashboard --min-score 8  # Set the application readiness threshold
+aptivi dashboard --html         # Open the HTML dashboard
 ```
 
 Application readiness is based on vacancy eligibility and the configured fit threshold, not the existence of generated documents.

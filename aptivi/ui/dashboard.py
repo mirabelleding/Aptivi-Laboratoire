@@ -7,8 +7,8 @@ from pathlib import Path
 from rich.console import Console
 from sqlalchemy import func, select
 
-from aptivi.acquisition.requirements import ready_for_scoring
 from aptivi.config.paths import APP_DIR
+from aptivi.domain.acquire.requirements import ready_for_scoring
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.fit import with_fit_score
 from aptivi.vacancies.schema import job_state

@@ -6,8 +6,8 @@ import pytest
 from aptivi.config import loaders as config_loaders
 from aptivi.config import paths as config_paths
 from aptivi.config import settings as config_settings
-from aptivi.execution import claims as scheduling
-from aptivi.execution import manual as management
+from aptivi.domain.apply import claims as scheduling
+from aptivi.domain.apply import manual as management
 
 
 def test_previously_manual_domain_is_acquired(seed_job, read_job):

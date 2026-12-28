@@ -1,3 +1,3 @@
-from aptivi.acquisition.discovery.smartextract.crawler import (
+from aptivi.domain.acquire.discovery.smartextract.crawler import (
     run_smart_extract as run_smart_extract,
 )

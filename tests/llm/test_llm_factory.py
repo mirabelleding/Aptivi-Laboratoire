@@ -1,6 +1,6 @@
 import pytest
 
-from aptivi.llm import factory
+from aptivi.ml.llm import factory
 
 
 @pytest.mark.parametrize("provider", ["codex", "openai"])

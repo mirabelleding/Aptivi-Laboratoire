@@ -1,4 +1,4 @@
-from aptivi.acquisition.discovery.results import summarize
+from aptivi.domain.acquire.discovery.results import summarize
 
 
 def render_summary(console, results):

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from aptivi.execution import control
+from aptivi.domain.apply import control
 
 
 def process(pid, running=True):

@@ -11,7 +11,7 @@ LLM_PROVIDERS = ("gemini", "openai", "local", "codex")
 def get_llm_provider() -> str:
     """Return the configured preparation provider without probing credentials."""
     load_env()
-    from aptivi.llm.providers import provider_name
+    from aptivi.ml.llm.providers import provider_name
 
     return provider_name()
 

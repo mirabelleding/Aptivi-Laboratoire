@@ -7,9 +7,9 @@ from threading import Event
 from jobspy import scrape_jobs
 from sqlalchemy import Connection, func, select
 
-from aptivi.acquisition.discovery.jobspy_errors import capture_provider_errors
-from aptivi.acquisition.discovery.locations import location_matches
 from aptivi.config import loaders as config_loaders
+from aptivi.domain.acquire.discovery.jobspy_errors import capture_provider_errors
+from aptivi.domain.acquire.discovery.locations import location_matches
 from aptivi.runtime.network import parse_proxy
 from aptivi.runtime.rate_limit import (
     RateLimited,

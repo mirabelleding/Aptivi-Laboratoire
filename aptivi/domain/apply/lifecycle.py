@@ -6,11 +6,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from aptivi.core.exceptions import ApplicationLockError
 from aptivi.runtime.security import private_append
-
-
-class ApplicationLockError(RuntimeError):
-    """Another application runner owns this runtime directory."""
 
 
 @contextmanager

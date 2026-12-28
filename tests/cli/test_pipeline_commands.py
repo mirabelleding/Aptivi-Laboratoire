@@ -7,15 +7,16 @@ import pytest
 from rich.logging import RichHandler
 from typer.testing import CliRunner
 
-from aptivi._cli import app, pipeline
+from aptivi.cli import app
 from aptivi.config import loaders, paths
-from aptivi.execution import manual
-from aptivi.execution import runner as application_runner
-from aptivi.pipeline import runner
+from aptivi.domain.apply import manual
+from aptivi.domain.apply import runner as application_runner
+from aptivi.domain.pipeline import runner
+from aptivi.domain.pipeline import services as pipeline
 from aptivi.runtime import capabilities
 
 client = CliRunner()
-application_cli = import_module("aptivi.cli.apply")
+application_cli = import_module("aptivi.domain.apply.services")
 
 
 @pytest.fixture
@@ -26,7 +27,7 @@ def operations(monkeypatch) -> Mock:
     monkeypatch.setattr(pipeline, "load_env", operations.load_env)
     monkeypatch.setattr(pipeline, "load_search_config", dict)
     monkeypatch.setattr(capabilities, "check_tier", operations.check_tier)
-    monkeypatch.setattr(pipeline, "apply", operations.apply)
+    monkeypatch.setattr(pipeline, "run_apply", operations.apply)
 
     return operations
 
@@ -341,7 +342,7 @@ def test_export_prompt_uses_actual_function_signature(
         return prompt
 
     monkeypatch.setattr(manual, "export_application_prompt", export)
-    commands = import_module("aptivi.agents.commands")
+    commands = import_module("aptivi.ml.agents.commands")
     monkeypatch.setattr(
         commands, "build_manual_command", lambda **_: "manual command",
     )

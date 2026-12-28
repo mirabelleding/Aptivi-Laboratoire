@@ -5,12 +5,12 @@ from random import Random
 
 import pytest
 
-from aptivi.memory.experience import store as store
-from aptivi.memory.experience.reward import (
+from aptivi.domain.knowledge.experience import store as store
+from aptivi.domain.knowledge.experience.reward import (
     efficiency_reward,
     success_reward,
 )
-from aptivi.memory.experience.selection import (
+from aptivi.domain.knowledge.experience.selection import (
     Candidate,
     Posterior,
     rank_candidates,
@@ -441,7 +441,7 @@ def test_selection_snapshot_is_reused(db):
 
 def test_memory_integration(tmp_path, monkeypatch):
     from aptivi.config import settings
-    from aptivi.memory.store import Memory
+    from aptivi.domain.knowledge.store import Memory
 
     memory = Memory(tmp_path)
     profile = {}

@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import Connection, and_, func, select, true
 from sqlalchemy.dialects.sqlite import insert
 
-from aptivi.acquisition.requirements import needs_enrichment, ready_for_scoring
+from aptivi.domain.acquire.requirements import needs_enrichment, ready_for_scoring
 from aptivi.vacancies.employers import employer_name
 from aptivi.vacancies.exclusions import EmployerExclusions
 from aptivi.vacancies.fit import fit_score_expression, scoring_weights, with_fit_score

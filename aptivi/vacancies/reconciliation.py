@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 from sqlalchemy import Connection, func, or_, select
 from sqlalchemy.dialects.sqlite import insert
 
-from aptivi.acquisition.requirements import valid_destination
 from aptivi.core.exceptions import JobReconciliationError
+from aptivi.domain.acquire.requirements import valid_destination
 from aptivi.vacancies.canonical import (
     _representative_rank,
     candidate_keys,

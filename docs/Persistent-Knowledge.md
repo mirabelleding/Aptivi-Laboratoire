@@ -120,8 +120,7 @@ applicable.
 ## Interactive Knowledge Resolution
 
 ```bash
-aptivi --agent-open-issues
-aptivi --agent-resolve
+aptivi knowledge
 ```
 
 The resolution workflow is human-controlled. No LLM groups issues, rewrites

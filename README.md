@@ -69,9 +69,9 @@ Use the `aptivi` CLI. If also using upstream ApplyPilot, install it in a separat
 
 ```bash
 aptivi init                         # Initialize applicant profile and search configuration
-aptivi doctor                       # Verify runtime and dependencies
+aptivi check                        # Verify runtime and dependencies
 aptivi pipe acquire score           # Discover and evaluate vacancies
-aptivi status                       # Inspect pipeline results
+aptivi dashboard                    # Inspect pipeline results
 aptivi apply --dry-run --limit 1    # Review a bounded application attempt
 ```
 
@@ -193,8 +193,7 @@ Semantic matching is separated from narrative composition. Reference questions a
 The agent retrieves candidate answers through a read-only screening MCP interface and is instructed to reuse compatible answers verbatim. Similarity does not establish suitability; unmatched mandatory narrative questions require human review. Verbatim entry remains an agent policy, not a deterministic browser-fill guarantee. Lexical fallback is available when neural inference is disabled or unavailable.
 
 ```bash
-aptivi --agent-open-issues
-aptivi --agent-resolve
+aptivi knowledge
 ```
 
 Knowledge resolution is human-controlled: issue grouping, response authoring and closure are reviewed without LLM rewriting or automatic issue closure.
@@ -274,8 +273,8 @@ aptivi acquire --help
 aptivi score --help
 aptivi pipe --help
 aptivi apply --help
-aptivi status --help
-aptivi dashboard
+aptivi dashboard --help
+aptivi dashboard --html
 ```
 
 See [Configuration](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/Configuration.html) and [CLI Reference](https://mirabelleding.github.io/Aptivi-Laboratoire/docs/CLI-Reference.html) for full configuration and command examples.

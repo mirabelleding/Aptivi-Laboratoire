@@ -1,9 +1,9 @@
 from sqlalchemy import inspect, select
 
 from aptivi.config import loaders
-from aptivi.execution.claims import mark_result
-from aptivi.execution.manual import reset_failed
-from aptivi.execution.outcomes import classify_result
+from aptivi.domain.apply.claims import mark_result
+from aptivi.domain.apply.manual import reset_failed
+from aptivi.domain.apply.outcomes import classify_result
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.repository import get_jobs_by_stage, get_stats
 from aptivi.vacancies.schema import scores

@@ -4,13 +4,13 @@ from pathlib import Path
 from aptivi.config import loaders as config_loaders
 from aptivi.config import paths as config_paths
 from aptivi.config import settings as config_settings
-from aptivi.execution.prompt.applicant import (
+from aptivi.domain.apply.prompt.applicant import (
     _build_consent_section,
     _build_location_check,
     _build_profile_summary,
     _build_salary_section,
 )
-from aptivi.execution.prompt.policies import (
+from aptivi.domain.apply.prompt.policies import (
     ANSWERING,
     AUTHORIZATION,
     FORM_COMPLETION_POLICY,
@@ -21,8 +21,8 @@ from aptivi.execution.prompt.policies import (
     _build_authentication,
     _build_finalization,
 )
-from aptivi.memory.reflection import PROTOCOL
-from aptivi.memory.store import (
+from aptivi.domain.knowledge.reflection import PROTOCOL
+from aptivi.domain.knowledge.store import (
     load_agent_context,
     load_applicant_knowledge,
 )

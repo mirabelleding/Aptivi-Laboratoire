@@ -5,8 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from aptivi.config import loaders
-from aptivi.pipeline import runner
+from aptivi.domain.pipeline import runner
 
 
 def test_pipeline_bootstraps_before_concurrent(pipeline_db, monkeypatch):

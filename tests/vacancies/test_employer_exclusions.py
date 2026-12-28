@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import func, select
 
 from aptivi.config import loaders as config_loaders
-from aptivi.execution import claims as scheduling
+from aptivi.domain.apply import claims as scheduling
 from aptivi.vacancies.database import pipeline_connection
 from aptivi.vacancies.employers import (
     normalize_employer,
@@ -186,7 +186,7 @@ def test_alias_exclusion_and_targeted_application(
 
 
 def test_skips_excluded_ats_boards_before_network():
-    from aptivi.acquisition.discovery.ats.crawler import run_ats_crawl
+    from aptivi.domain.acquire.discovery.ats.crawler import run_ats_crawl
 
     def unexpected(*args):
         pytest.fail("An excluded board should not be fetched")
@@ -209,7 +209,7 @@ def test_skips_excluded_ats_boards_before_network():
 
 
 def test_skips_excluded_workday_employers_before_network(monkeypatch):
-    from aptivi.acquisition.discovery import workday
+    from aptivi.domain.acquire.discovery import workday
 
     def unexpected(*args, **kwargs):
         pytest.fail("An excluded employer should not be fetched")

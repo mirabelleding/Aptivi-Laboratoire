@@ -3,12 +3,12 @@ import logging
 import time
 from urllib.parse import urljoin
 
-from aptivi.acquisition.enrichment.cleaning import (
+from aptivi.domain.acquire.enrichment.cleaning import (
     clean_description,
     extract_main_content,
 )
-from aptivi.acquisition.requirements import valid_destination
-from aptivi.llm.factory import get_client
+from aptivi.domain.acquire.requirements import valid_destination
+from aptivi.ml.llm.factory import get_client
 
 log = logging.getLogger(__name__)
 
@@ -253,7 +253,7 @@ def extract_with_llm(
             elapsed,
         )
 
-        from aptivi.llm.parsing import (
+        from aptivi.ml.llm.parsing import (
             extract_scraping_json as extract_json,
         )
         result = extract_json(raw)

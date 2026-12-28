@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import typer
 from rich import get_console
 from rich.columns import Columns
 from rich.table import Table
@@ -35,7 +34,7 @@ def show_statistics(
     """Show pipeline statistics from the database."""
     initialize_environment()
 
-    from aptivi.memory.store import count_open_issues
+    from aptivi.domain.knowledge.store import count_open_issues
     from aptivi.vacancies.database import pipeline_connection
     from aptivi.vacancies.repository import get_stats
 
