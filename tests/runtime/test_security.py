@@ -7,7 +7,7 @@ import pytest
 from aptivi.runtime.security import (
     known_secrets,
     private_append,
-    private_directory,
+    ensure_private_directory,
     private_write_text,
     redact_secrets,
     redacted_log,
@@ -39,7 +39,7 @@ def test_secret_redaction(monkeypatch):
 def test_private_files_and_redacted_log(tmp_path):
     directory = tmp_path / "private"
     directory.mkdir()
-    private_directory(directory)
+    ensure_private_directory(directory)
     target = directory / "profile.json"
     target.write_text("old", encoding="utf-8")
 
@@ -86,4 +86,4 @@ def test_diagnostic_paths_do_not_follow_symlinks(tmp_path):
     directory = tmp_path / "directory"
     directory.symlink_to(tmp_path, target_is_directory=True)
     with pytest.raises(OSError):
-        private_directory(directory)
+        ensure_private_directory(directory)

@@ -19,7 +19,7 @@ PIPELINE_DB_PATH = DB_DIR / "pipeline.db"
 MEMORY_DB_PATH = DB_DIR / "memory.db"
 TELEMETRY_DB_PATH = DB_DIR / "telemetry.db"
 
-PROFILE_PATH = SETTINGS_DIR / "profile.json"
+PROFILE_PATH = SETTINGS_DIR / "profile.yaml"
 RESUME_PATH = SETTINGS_DIR / "resume.txt"
 RESUME_PDF_PATH = SETTINGS_DIR / "resume.pdf"
 VACANCY_CONFIG_PATH = SETTINGS_DIR / "vacancy.yaml"

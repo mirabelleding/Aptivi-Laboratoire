@@ -29,7 +29,7 @@ from aptivi.cli.options import (
 from aptivi.domain.apply.services import run_apply
 from aptivi.domain.check.services import run_check
 from aptivi.domain.dashboard.services import run_dashboard
-from aptivi.domain.init.services import run_wizard
+from aptivi.domain.init.services import run_init
 from aptivi.domain.knowledge.services import run_knowledge
 from aptivi.domain.pipeline.services import pipe, run_acquire, run_score
 
@@ -73,7 +73,7 @@ def root_callback(
 def init(
     non_interactive: NonInteractive = False,
 ) -> None:
-    run_wizard(interactive=not non_interactive)
+    run_init(interactive=not non_interactive)
 
 
 @app.command()

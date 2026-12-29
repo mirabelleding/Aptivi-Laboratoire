@@ -4,6 +4,7 @@ from pathlib import Path
 from aptivi.config import loaders as config_loaders
 from aptivi.config import paths as config_paths
 from aptivi.config import settings as config_settings
+from aptivi.core.security import ensure_private_directory
 from aptivi.domain.apply.prompt.applicant import (
     _build_consent_section,
     _build_location_check,
@@ -27,7 +28,6 @@ from aptivi.domain.knowledge.store import (
     load_applicant_knowledge,
 )
 from aptivi.runtime.resume import load_resume_text
-from aptivi.runtime.security import ensure_private_directory
 
 
 def build_prompt(

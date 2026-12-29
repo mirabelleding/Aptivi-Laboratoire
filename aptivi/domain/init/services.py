@@ -137,7 +137,7 @@ def setup_yaml(
     )
 
 
-def run_wizard(*, interactive: bool = True) -> None:
+def run_init(*, interactive: bool = True) -> None:
     initialize_directories()
 
     console.rule("Environment")
