@@ -80,7 +80,9 @@ def git_version() -> str | None:
     A failed checkout lookup must not be replaced by potentially stale metadata
     from a different installation. Plain wheels may not record a Git revision.
     """
-    root = Path(__file__).resolve().parents[2]
+    from aptivi.core.context import PACKAGE_DIR
+
+    root = PACKAGE_DIR.parent
 
     if (root / ".git").exists():
         return checkout_git_version(root)

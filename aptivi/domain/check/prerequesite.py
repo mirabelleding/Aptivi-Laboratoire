@@ -10,44 +10,18 @@ from aptivi.config.schemas import ConfigError
 from aptivi.ml.llm.providers import _detect_provider
 from aptivi.runtime import browser as runtime_browser
 
-TIER_LABELS = {
-    1: "Discovery",
-    2: "AI Scoring",
-    3: "Full Auto-Apply",
-}
-
-TIER_COMMANDS: dict[int, list[str]] = {
-    1: ["init", "acquire", "status", "dashboard"],
-    2: ["score", "pipe acquire score"],
-    3: ["apply", "pipe acquire score apply"],
-}
-
 
 @dataclass(frozen=True)
-class CapabilityCheck:
+class PrerequisiteResult:
     name: str
     available: bool
     detail: str
 
 
 @dataclass(frozen=True)
-class CapabilityReport:
-    preparation: CapabilityCheck
-    application: tuple[CapabilityCheck, ...]
-
-    @property
-    def tier(self) -> int:
-        if not self.preparation.available:
-            return 1
-
-        return (
-            3
-            if self.application and all(
-                check.available
-                for check in self.application
-            )
-            else 2
-        )
+class PrerequisiteReport:
+    prerequisite: PrerequisiteResult
+    application: tuple[PrerequisiteResult, ...]
 
 
 def codex_login_status() -> tuple[bool, str]:
@@ -78,38 +52,38 @@ def assess_capabilities(
     *,
     application: bool = True,
     preparation: bool = True,
-) -> CapabilityReport:
+) -> PrerequisiteReport:
     """Check local prerequisites without sending an inference request."""
     config_environment.load_env()
     login = None
 
-    preparation_check = CapabilityCheck("LLM provider", False, "Not checked")
+    preparation_check = PrerequisiteResult("LLM provider", False, "Not checked")
 
     if preparation:
         try:
             provider, _, model, _ = _detect_provider()
 
         except (ConfigError, RuntimeError) as exc:
-            preparation_check = CapabilityCheck("LLM provider", False, str(exc))
+            preparation_check = PrerequisiteResult("LLM provider", False, str(exc))
 
         else:
             if provider == "codex":
                 login = codex_login_status()
-                preparation_check = CapabilityCheck(
+                preparation_check = PrerequisiteResult(
                     "LLM provider",
                     login[0],
                     f"Codex ({model}): {login[1]}",
                 )
 
             else:
-                preparation_check = CapabilityCheck(
+                preparation_check = PrerequisiteResult(
                     "LLM provider",
                     True,
                     f"{provider} ({model}); configuration present, not remotely verified",
                 )
 
     if not application:
-        return CapabilityReport(preparation_check, ())
+        return PrerequisiteReport(preparation_check, ())
 
     checks = []
 
@@ -121,13 +95,13 @@ def assess_capabilities(
 
     except ConfigError as exc:
         checks.append(
-            CapabilityCheck("Agent backend", False, str(exc))
+            PrerequisiteResult("Agent backend", False, str(exc))
         )
 
     else:
         binary = shutil.which(selected)
         checks.append(
-            CapabilityCheck(
+            PrerequisiteResult(
                 "Agent backend",
                 binary is not None,
                 binary or f"{selected} CLI not found",
@@ -138,7 +112,7 @@ def assess_capabilities(
             if login is None:
                 login = codex_login_status()
 
-            checks.append(CapabilityCheck("Codex login", *login))
+            checks.append(PrerequisiteResult("Codex login", *login))
 
     try:
         chrome_path = runtime_browser.get_chrome_path()
@@ -150,12 +124,12 @@ def assess_capabilities(
     npx = shutil.which("npx")
     checks.extend(
         (
-            CapabilityCheck(
+            PrerequisiteResult(
                 "Chrome/Chromium",
                 chrome_path is not None,
                 chrome_path or chrome_error,
             ),
-            CapabilityCheck(
+            PrerequisiteResult(
                 "Node.js (npx)",
                 npx is not None,
                 npx or "Install Node.js with npx",
@@ -163,35 +137,4 @@ def assess_capabilities(
         ),
     )
 
-    return CapabilityReport(preparation_check, tuple(checks))
-
-
-def get_tier() -> int:
-    return assess_capabilities().tier
-
-
-def check_tier(required: int, feature: str, *, backend: str | None = None) -> None:
-    report = assess_capabilities(
-        backend,
-        application=required >= 3,
-        preparation=required == 2,
-    )
-
-    # An existing scored queue does not require a preparation provider to apply.
-    checks = (
-        report.application
-        if required >= 3
-        else (report.preparation,) if required >= 2 else ()
-    )
-    missing = [check for check in checks if not check.available]
-
-    if not missing:
-        return
-
-    console = Console(stderr=True)
-    console.print(f"[red]{feature} requires:[/red]")
-
-    for check in missing:
-        console.print(f"  {check.name}: {check.detail}", markup=False)
-
-    raise SystemExit(1)
+    return PrerequisiteReport(preparation_check, tuple(checks))
