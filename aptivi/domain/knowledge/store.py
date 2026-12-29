@@ -8,8 +8,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from aptivi.config import loaders as config_loaders
-from aptivi.config import paths as config_paths
 from aptivi.config import settings as config_settings
+from aptivi.core.config import context
 from aptivi.domain.knowledge import knowledge, views
 from aptivi.domain.knowledge.accounts import (
     SCHEMA as ACCOUNTS_SCHEMA,
@@ -51,12 +51,12 @@ class Memory:
         self.app_dir = (
             Path(app_dir)
             if app_dir is not None
-            else config_paths.APP_DIR
+            else context.APP_DIR
         )
         self.root = self.app_dir / "learning"
-        self.database = config_paths.memory_db_path(self.app_dir)
+        self.database = context.MEMORY_DB_PATH
         self.telemetry = self.database.with_name(
-            config_paths.TELEMETRY_DB_PATH.name,
+            context.TELEMETRY_DB_PATH.name,
         )
         self.success_book = self.root / "SUCCESS_BOOK.md"
         self.open_issues = self.root / "OPEN_ISSUES.md"

@@ -17,7 +17,7 @@ from aptivi.domain.apply.diagnostics import (
 )
 from aptivi.domain.apply.lifecycle import application_run_lock
 from aptivi.domain.apply.worker import worker_loop
-from aptivi.runtime.security import private_directory
+from aptivi.runtime.security import ensure_private_directory
 from aptivi.ui.application import ApplicationDashboard
 
 logger = logging.getLogger(__name__)
@@ -60,7 +60,7 @@ def main(
             run_log_dir = config_paths.LOG_DIR / datetime.now().strftime(
                 "%Y%m%d_%H%M%S_%f"
             )
-            private_directory(run_log_dir, exist_ok=False)
+            ensure_private_directory(run_log_dir, exist_ok=False)
 
             with run_logging(run_log_dir):
                 _run(

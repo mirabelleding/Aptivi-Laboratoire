@@ -1,0 +1,162 @@
+import shutil
+from pathlib import Path
+
+import yaml
+from dotenv import dotenv_values
+from pydantic import BaseModel
+from rich.console import Console
+from rich.prompt import Prompt
+
+from aptivi.core.config.context import (
+    APPLICATION_CONFIG_PATH,
+    ENV_PATH,
+    PROFILE_PATH,
+    RESUME_PATH,
+    RESUME_PDF_PATH,
+    SETTINGS_DIR,
+    VACANCY_CONFIG_PATH,
+    initialize_directories,
+)
+from aptivi.core.config.schemas import (
+    ApplicationConfig,
+    EnvironmentSettings,
+    ProfileConfig,
+    VacancyConfig,
+)
+from aptivi.core.exceptions import ConfigError
+from aptivi.core.security import write_private_text_file
+from aptivi.domain.init.config import (
+    build_config,
+    build_env,
+    build_yaml,
+)
+
+console = Console()
+
+
+def setup_resume() -> None:
+    console.print(
+        "Supply a résumé PDF for application uploads and "
+        "its matching text version for LLM context."
+    )
+
+    for label, destination in (
+        ("Résumé (.pdf) path", RESUME_PDF_PATH),
+        ("Matching résumé (.txt) path", RESUME_PATH),
+    ):
+        default = str(destination) if destination.is_file() else ""
+
+        while True:
+            response = Prompt.ask(label, default=default).strip()
+
+            if not response:
+                break
+
+            source = Path(
+                response.strip("\"'"),
+            ).expanduser().resolve()
+
+            if (
+                not source.is_file()
+                or source.suffix.lower() != destination.suffix
+            ):
+                console.print(
+                    f"[red]Supply an existing {destination.suffix} file.[/red]"
+                )
+                continue
+
+            if destination.is_symlink():
+                raise OSError(f"Refusing to overwrite a symlink: {destination}")
+
+            if source != destination.resolve():
+                shutil.copy2(source, destination)
+
+            break
+
+
+def setup_env(*, interactive: bool = True) -> None:
+    if not interactive and ENV_PATH.exists():
+        return
+
+    existing = (
+        dotenv_values(ENV_PATH, interpolate=False)
+        if ENV_PATH.exists()
+        else {}
+    )
+
+    values = build_config(
+        EnvironmentSettings,
+        existing,
+        by_alias=True,
+        interactive=interactive,
+    )
+
+    write_private_text_file(
+        ENV_PATH,
+        build_env(EnvironmentSettings, values),
+    )
+
+
+def setup_yaml(
+    path: Path,
+    schema: type[BaseModel],
+    *,
+    interactive: bool = True,
+) -> None:
+    if not interactive and path.exists():
+        return
+
+    existing = {}
+
+    if path.exists():
+        try:
+            existing = yaml.safe_load(
+                path.read_text(encoding="utf-8"),
+            )
+
+        except yaml.YAMLError:
+            raise ConfigError(f"Invalid YAML: {path}") from None
+
+        if existing is None:
+            existing = {}
+
+        if not isinstance(existing, dict):
+            raise ConfigError(
+                f"Expected a configuration mapping: {path}",
+            )
+
+    values = build_config(
+        schema,
+        existing,
+        interactive=interactive,
+    )
+
+    write_private_text_file(
+        path,
+        build_yaml(schema, values),
+    )
+
+
+def run_wizard(*, interactive: bool = True) -> None:
+    initialize_directories()
+
+    console.rule("Environment")
+    setup_env(interactive=interactive)
+
+    if interactive:
+        console.rule("Résumé")
+        setup_resume()
+
+    for title, path, schema in (
+        ("Applicant profile", PROFILE_PATH, ProfileConfig),
+        ("Vacancy configuration", VACANCY_CONFIG_PATH, VacancyConfig),
+        ("Application configuration", APPLICATION_CONFIG_PATH, ApplicationConfig),
+    ):
+        console.rule(title)
+        setup_yaml(
+            path,
+            schema,
+            interactive=interactive,
+        )
+
+    console.print("[green]Configuration initialized.[/green]")

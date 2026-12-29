@@ -1,11 +1,17 @@
 import os
 from pathlib import Path
 
-from aptivi.runtime.security import private_directory
+from dotenv import load_dotenv
+
+from ..security import ensure_private_directory
+
+PACKAGE_DIR = Path(__file__).resolve().parents[2]
+CONFIG_DIR = Path(__file__).resolve().parent
 
 APP_DIR = Path(
     os.environ.get("APTIVI_DIR") or Path.home() / ".aptivi",
 )
+ENV_PATH = APP_DIR / ".env"
 DB_DIR = APP_DIR / "db"
 SETTINGS_DIR = APP_DIR / "settings"
 
@@ -16,8 +22,8 @@ TELEMETRY_DB_PATH = DB_DIR / "telemetry.db"
 PROFILE_PATH = SETTINGS_DIR / "profile.json"
 RESUME_PATH = SETTINGS_DIR / "resume.txt"
 RESUME_PDF_PATH = SETTINGS_DIR / "resume.pdf"
-SEARCH_CONFIG_PATH = SETTINGS_DIR / "searches.yaml"
-ENV_PATH = SETTINGS_DIR / ".env"
+VACANCY_CONFIG_PATH = SETTINGS_DIR / "vacancy.yaml"
+APPLICATION_CONFIG_PATH = SETTINGS_DIR / "application.yaml"
 
 GMAIL_DIR = APP_DIR / "gmail"
 GMAIL_CREDENTIALS_PATH = GMAIL_DIR / "credentials.json"
@@ -28,18 +34,10 @@ REVIEW_DIR = APP_DIR / "reviews"
 
 CHROME_WORKER_DIR = APP_DIR / "chrome-workers"
 APPLY_WORKER_DIR = APP_DIR / "apply-workers"
-PACKAGE_DIR = Path(__file__).resolve().parents[1]
-CONFIG_DIR = Path(__file__).parent / "resources"
 
 
-def memory_db_path(app_dir: Path) -> Path:
-    return app_dir / "db" / MEMORY_DB_PATH.name
-
-
-def ensure_dirs():
-    """Create all required directories."""
-
-    for d in [
+def initialize_directories():
+    for path in [
         APP_DIR,
         DB_DIR,
         SETTINGS_DIR,
@@ -49,4 +47,9 @@ def ensure_dirs():
         REVIEW_DIR,
         GMAIL_DIR,
     ]:
-        private_directory(d)
+        ensure_private_directory(path)
+
+
+def initialize_runtime() -> None:
+    load_dotenv(ENV_PATH)
+    initialize_directories()

@@ -27,7 +27,7 @@ from aptivi.domain.knowledge.store import (
     load_applicant_knowledge,
 )
 from aptivi.runtime.resume import load_resume_text
-from aptivi.runtime.security import private_directory
+from aptivi.runtime.security import ensure_private_directory
 
 
 def build_prompt(
@@ -50,7 +50,7 @@ def build_prompt(
 
     name_slug = personal["full_name"].replace(" ", "_")
     dest_dir = worker_dir or config_paths.APPLY_WORKER_DIR / "current"
-    private_directory(dest_dir)
+    ensure_private_directory(dest_dir)
     resume_pdf = dest_dir / f"{name_slug}_Resume.pdf"
 
     if source != resume_pdf.resolve():

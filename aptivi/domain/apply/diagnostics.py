@@ -14,7 +14,7 @@ from aptivi.config import paths as config_paths
 from aptivi.runtime.security import (
     known_secrets,
     private_append,
-    private_directory,
+    ensure_private_directory,
     redact_secrets,
 )
 
@@ -43,7 +43,7 @@ def archive_review(
     )[:40]
     filename = f"{timestamp}_w{worker_id}_{company}_{title}.png"
 
-    private_directory(config_paths.REVIEW_DIR)
+    ensure_private_directory(config_paths.REVIEW_DIR)
 
     if os.name == "posix":
         source.chmod(0o600)

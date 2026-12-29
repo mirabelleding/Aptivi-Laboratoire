@@ -11,7 +11,7 @@ from sqlalchemy.exc import OperationalError
 
 from aptivi.config.paths import PIPELINE_DB_PATH
 from aptivi.domain.acquire.requirements import valid_destination
-from aptivi.runtime.security import private_directory
+from aptivi.runtime.security import ensure_private_directory
 from aptivi.vacancies.schema import initialize_schema, metadata
 
 _BUSY_TIMEOUT_MS = 10_000
@@ -85,7 +85,7 @@ def open_pipeline_database(
 ) -> Database:
     if path is None:
         path = PIPELINE_DB_PATH
-        private_directory(path.parent)
+        ensure_private_directory(path.parent)
 
     else:
         path = Path(path)

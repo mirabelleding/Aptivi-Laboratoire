@@ -33,7 +33,7 @@ from aptivi.ml.agents.mcp import _build_mcp_config
 from aptivi.runtime.processes import _kill_process_tree
 from aptivi.runtime.security import (
     known_secrets,
-    private_directory,
+    ensure_private_directory,
     private_write_text,
     redact_secrets,
     redacted_log,
@@ -400,7 +400,7 @@ def _prepare_session(
     )
 
     log_dir = log_dir or config_paths.LOG_DIR
-    private_directory(log_dir)
+    ensure_private_directory(log_dir)
 
     worker_log = log_dir / f"worker-{worker_id}.log"
     ts_header = datetime.now().strftime("%Y-%m-%d %H:%M:%S")

@@ -3,6 +3,8 @@ from __future__ import annotations
 import math
 from typing import Annotated, Any, Literal, Self
 
+from aptivi.core.exceptions import ConfigError
+from aptivi.runtime.network import parse_proxy
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -11,9 +13,6 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-
-from aptivi.core.exceptions import ConfigError
-from aptivi.runtime.network import parse_proxy
 
 DISCOVERY_SOURCES = (
     "jobspy",
@@ -46,6 +45,7 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+# ---- Searches & Scoring----
 class Query(_Model):
     query: NonEmpty
     tier: Tier = 1
@@ -121,7 +121,26 @@ class DiscoverySettings(_Model):
     workday_detail_cache_hours: Nonnegative = 24
 
 
-class SearchConfig(_Model):
+class LLMSettings(_Model):
+    provider: str | None = Field(
+        default=None,
+        description="LLM provider for vacancy preparation",
+    )
+    model: str | None = Field(
+        default=None,
+        description="Model for scoring and LLM-assisted extraction",
+    )
+    url: str | None = Field(
+        default=None,
+        description="Base URL for a custom LLM endpoint",
+    )
+
+
+class VacancyConfig(_Model):
+    llm: LLMSettings = Field(
+        default_factory=LLMSettings,
+        description="Preparation LLM configuration",
+    )
     discovery: DiscoverySettings = Field(
         default_factory=DiscoverySettings,
     )
@@ -196,6 +215,7 @@ class SearchConfig(_Model):
         return values
 
 
+# ---- profile ----
 class Personal(_Model):
     full_name: NonEmpty
     email: NonEmpty
@@ -255,13 +275,6 @@ class Experience(_Model):
     target_role: str = ""
 
 
-class ResumeFacts(_Model):
-    preserved_companies: list[str] = Field(default_factory=list)
-    preserved_projects: list[str] = Field(default_factory=list)
-    preserved_school: str = ""
-    real_metrics: list[str] = Field(default_factory=list)
-
-
 class PortalCredentials(_Model):
     email: str = ""
     password: str = ""
@@ -309,10 +322,6 @@ class EEOVoluntary(_Model):
     ethnicity: str | None = None
 
 
-class Availability(_Model):
-    earliest_start_date: str | None = None
-
-
 class EmploymentPreferences(_Model):
     employment_types: list[str] = Field(
         default_factory=lambda: ["permanent"],
@@ -323,16 +332,21 @@ class EmploymentPreferences(_Model):
 
 
 class ProfileConfig(_Model):
-    # Older profiles may omit sections not used by their pipeline stages.
     personal: Personal | None = None
     work_authorization: WorkAuthorization | None = None
     compensation: Compensation | None = None
     experience: Experience = Field(default_factory=Experience)
     skills_boundary: dict[str, list[str]] = Field(default_factory=dict)
+    earliest_start_date: str | None = Field(
+        default=None,
+        description="Earliest available employment start date or notice period",
+    )
 
-    resume_facts: ResumeFacts = Field(default_factory=ResumeFacts)
+    employment_preferences: EmploymentPreferences = Field(
+        default_factory=EmploymentPreferences,
+    )
+
     screening_answers: dict[str, Any] = Field(default_factory=dict)
-    education_field_aliases: dict[str, list[str]] = Field(default_factory=dict)
     application_instructions: list[str] = Field(default_factory=list)
 
     portal_credentials: PortalCredentials = Field(
@@ -340,25 +354,21 @@ class ProfileConfig(_Model):
     )
     consent: Consent = Field(default_factory=Consent)
     eeo_voluntary: EEOVoluntary = Field(default_factory=EEOVoluntary)
-    availability: Availability = Field(default_factory=Availability)
-
-    employment_preferences: EmploymentPreferences = Field(
-        default_factory=EmploymentPreferences,
-    )
 
 
-class Employer(_Model):
+# ---- sources ---
+class ATSBoard(_Model):
     name: NonEmpty | None = None
     enabled: bool = True
     region: Literal["global", "eu"] = "global"
 
 
-class EmployerRegistry(_Model):
-    employers: dict[NonEmpty, Employer | None] = Field(default_factory=dict)
+class ATSBoardRegistry(_Model):
+    employers: dict[NonEmpty, ATSBoard | None] = Field(default_factory=dict)
 
     @field_validator("employers")
     @classmethod
-    def safe_slugs(cls, value):
+    def validate_board_slugs(cls, value):
         import re
 
         if any(
@@ -376,24 +386,137 @@ class EmployerRegistry(_Model):
         return value
 
 
+# ---- .env ----
+class EnvironmentSettings(_Model):
+    model_config = ConfigDict(
+        alias_generator=str.upper,
+        populate_by_name=True,
+    )
+
+    llm_api_key: str | None = Field(
+        default=None,
+        repr=False,
+        description="API key for the configured preparation LLM provider",
+    )
+    capsolver_api_key: str | None = Field(
+        default=None,
+        repr=False,
+        description="CapSolver API key for CAPTCHA resolution",
+    )
+    ssl_cert_file: str | None = Field(
+        default=None,
+        description="Path to a custom TLS CA certificate bundle",
+    )
+
+
+# ---- Application ----
+class ApplicationAgentSettings(_Model):
+    backend: str | None = Field(
+        default=None,
+        description="Browser-driven application agent backend",
+    )
+    model: str | None = Field(
+        default=None,
+        description="Application agent model; omit to use the backend default",
+    )
+
+
 class ExecutionSettings(_Model):
-    min_score: Annotated[int, Field(ge=0, le=10)] = 7
-    max_apply_attempts: Positive = 3
-    poll_interval: Positive = 60
-    apply_timeout: Positive = 600
-    inactivity_timeout: Positive = 120
+    min_score: int = Field(
+        default=7,
+        ge=0,
+        le=10,
+        description="Minimum fit score eligible for application",
+    )
+    max_apply_attempts: Positive = Field(
+        default=3,
+        description="Maximum application attempts per vacancy",
+    )
+    poll_interval: Positive = Field(
+        default=60,
+        description="Polling interval for an empty application queue (seconds)",
+    )
+    apply_timeout: Positive = Field(
+        default=600,
+        description="Maximum agent execution duration (seconds)",
+    )
+    inactivity_timeout: Positive = Field(
+        default=120,
+        description="Maximum duration without agent progress (seconds)",
+    )
+    tool_timeout: Positive = Field(
+        default=90,
+        description="Maximum duration of an individual MCP invocation (seconds)",
+    )
+    max_tool_calls: Positive = Field(
+        default=120,
+        description="Maximum observed MCP tool calls per application attempt",
+    )
 
-    tool_timeout: Positive = 90
-    max_tool_calls: Positive = 120
-    window_size: Annotated[
-        str,
-        Field(pattern=r"^[1-9][0-9]*,[1-9][0-9]*$"),
-    ] = "1024,768"
 
-    viewport: Annotated[
-        str,
-        Field(pattern=r"^[1-9][0-9]*x[1-9][0-9]*$"),
-    ] = "1280x900"
+class BrowserSettings(_Model):
+    window_size: str = Field(
+        default="1024,768",
+        pattern=r"^[1-9][0-9]*,[1-9][0-9]*$",
+        description="Chrome window dimensions (width,height)",
+    )
+    viewport: str = Field(
+        default="1280x900",
+        pattern=r"^[1-9][0-9]*x[1-9][0-9]*$",
+        description="Playwright viewport dimensions (width x height)",
+    )
+
+
+class IntegrationSettings(_Model):
+    simplify_enabled: bool = Field(
+        default=False,
+        description="Enable Simplify Copilot integration",
+    )
+    gmail_enabled: bool = Field(
+        default=False,
+        description="Enable recruitment mailbox integration",
+    )
+
+
+class ExperienceSettings(_Model):
+    policy: Literal[
+        "frequency",
+        "posterior_mean",
+        "thompson_sampling",
+    ] = Field(
+        default="thompson_sampling",
+        description=(
+            "Advisory lesson selection policy: frequency, "
+            "posterior_mean or thompson_sampling"
+        ),
+    )
+    efficiency: bool = Field(
+        default=False,
+        description="Enable secondary context-normalized efficiency ranking",
+    )
+
+
+class ApplicationConfig(_Model):
+    agent: ApplicationAgentSettings = Field(
+        default_factory=ApplicationAgentSettings,
+        description="Application agent configuration",
+    )
+    execution: ExecutionSettings = Field(
+        default_factory=ExecutionSettings,
+        description="Application eligibility and execution constraints",
+    )
+    browser: BrowserSettings = Field(
+        default_factory=BrowserSettings,
+        description="Browser configuration",
+    )
+    integrations: IntegrationSettings = Field(
+        default_factory=IntegrationSettings,
+        description="External service integrations",
+    )
+    experience: ExperienceSettings = Field(
+        default_factory=ExperienceSettings,
+        description="Experiential learning configuration",
+    )
 
 
 def validate_config(
@@ -401,8 +524,6 @@ def validate_config(
     model: type[BaseModel],
     label: str,
 ) -> dict:
-    """Validate only; preserve supplied values without inserting defaults."""
-
     try:
         model.model_validate(data)
 

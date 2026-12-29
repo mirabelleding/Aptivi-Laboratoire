@@ -12,7 +12,7 @@ from aptivi.config.paths import (
 )
 from aptivi.core.exceptions import MailboxAuthorizationError, MailboxMismatchError
 from aptivi.runtime.security import (
-    private_directory,
+    ensure_private_directory,
     private_write_text,
 )
 
@@ -22,7 +22,7 @@ SCOPES = [
 
 
 def _save_token(credentials) -> None:
-    private_directory(GMAIL_DIR)
+    ensure_private_directory(GMAIL_DIR)
     private_write_text(
         GMAIL_TOKEN_PATH,
         credentials.to_json(),

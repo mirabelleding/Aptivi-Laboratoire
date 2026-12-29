@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from aptivi.config.paths import memory_db_path
+from aptivi.core.config.context import MEMORY_DB_PATH
 from aptivi.domain.knowledge.retrieval.corpus import (
     digest,
     normalize,
@@ -64,7 +64,7 @@ class SemanticRetriever:
         use_embeddings: bool = True,
     ):
         self.index = VectorIndex(
-            memory_db_path(app_dir),
+            MEMORY_DB_PATH,
             app_dir / "learning" / "EXPERIENCE_ANSWERS.md",
         )
         self.cache = app_dir / "screening-models"

@@ -18,6 +18,7 @@ from aptivi.cli.options import (
     DiscoverySources,
     Headless,
     MinimumFitScore,
+    NonInteractive,
     OpenHTML,
     SavePage,
     ShowLog,
@@ -28,7 +29,7 @@ from aptivi.cli.options import (
 from aptivi.domain.apply.services import run_apply
 from aptivi.domain.check.services import run_check
 from aptivi.domain.dashboard.services import run_dashboard
-from aptivi.domain.init.setup import run_wizard
+from aptivi.domain.init.services import run_wizard
 from aptivi.domain.knowledge.services import run_knowledge
 from aptivi.domain.pipeline.services import pipe, run_acquire, run_score
 
@@ -69,16 +70,16 @@ def root_callback(
 
 
 @app.command()
-def init() -> None:
-    """Configure the applicant profile, résumé and searches."""
-    run_wizard()
+def init(
+    non_interactive: NonInteractive = False,
+) -> None:
+    run_wizard(interactive=not non_interactive)
 
 
 @app.command()
 def check(
     check_boards: CheckBoards = False,
 ) -> None:
-    """Check setup and optionally probe public ATS boards."""
     run_check(check_boards=check_boards)
 
 
@@ -88,7 +89,6 @@ def dashboard(
     min_score: MinimumFitScore = 7,
     html: OpenHTML = False,
 ) -> None:
-    """Show readiness in the terminal or open the HTML dashboard."""
     run_dashboard(
         show_sources=show_sources,
         min_score=min_score,
@@ -98,7 +98,6 @@ def dashboard(
 
 @app.command()
 def knowledge() -> None:
-    """Manage applicant knowledge and resolve outstanding issues."""
     run_knowledge()
 
 
@@ -107,7 +106,6 @@ def acquire(
     workers: Workers = 1,
     source: DiscoverySources = None,
 ) -> None:
-    """Discover, reconcile and enrich vacancies."""
     run_acquire(
         workers=workers,
         source=source,
@@ -116,7 +114,6 @@ def acquire(
 
 @app.command()
 def score() -> None:
-    """Evaluate suitability and position desirability."""
     run_score()
 
 

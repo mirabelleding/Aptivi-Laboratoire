@@ -16,7 +16,7 @@ from aptivi.runtime import browser as runtime_browser
 from aptivi.runtime.browser import BASE_CDP_PORT
 from aptivi.runtime.security import (
     private_append,
-    private_directory,
+    ensure_private_directory,
 )
 
 logger = logging.getLogger(__name__)
@@ -67,7 +67,7 @@ def setup_worker_profile(worker_id: int) -> Path:
         worker_id,
         source.name,
     )
-    private_directory(profile_dir)
+    ensure_private_directory(profile_dir)
 
     # Copy essential profile dirs -- skip caches and heavy transient data
     skip = {
@@ -202,7 +202,7 @@ def reset_worker_dir(worker_id: int) -> Path:
             str(worker_dir),
             ignore_errors=True,
         )
-    private_directory(worker_dir)
+    ensure_private_directory(worker_dir)
 
     return worker_dir
 
@@ -288,7 +288,7 @@ class BrowserManager:
 
         # On Unix, start in a new process group so we can kill the whole tree
         log_dir = log_dir or config_paths.LOG_DIR
-        private_directory(log_dir)
+        ensure_private_directory(log_dir)
 
         chrome_log = log_dir / f"chrome-{worker_id}.log"
 
