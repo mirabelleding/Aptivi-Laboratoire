@@ -83,7 +83,7 @@ include = ["aptivi", "aptivi.*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-"aptivi.config" = ["resources/*.yaml"]
+"aptivi.core.config" = ["sources.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -363,10 +363,37 @@ class ATSBoard(_Model):
     region: Literal["global", "eu"] = "global"
 
 
-class ATSBoardRegistry(_Model):
-    employers: dict[NonEmpty, ATSBoard | None] = Field(default_factory=dict)
+class WorkdayBoard(_Model):
+    name: NonEmpty
+    tenant: NonEmpty
+    site_id: NonEmpty
+    base_url: NonEmpty
+    enabled: bool = True
 
-    @field_validator("employers")
+
+class ScrapeSite(_Model):
+    name: NonEmpty
+    url: NonEmpty
+    type: Literal["search", "static"]
+
+
+class BlockedSources(_Model):
+    sites: list[str]
+    url_patterns: list[str]
+
+
+class SourcesConfig(_Model):
+    workday: dict[NonEmpty, WorkdayBoard]
+    greenhouse: dict[NonEmpty, ATSBoard | None]
+    lever: dict[NonEmpty, ATSBoard | None]
+    ashby: dict[NonEmpty, ATSBoard | None]
+
+    smartextract: list[ScrapeSite]
+    blocked: BlockedSources
+    blocked_sso: list[str]
+    base_urls: dict[str, str | None]
+
+    @field_validator("workday", "greenhouse", "lever", "ashby")
     @classmethod
     def validate_board_slugs(cls, value):
         import re

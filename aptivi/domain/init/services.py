@@ -7,21 +7,22 @@ from pydantic import BaseModel
 from rich.console import Console
 from rich.prompt import Prompt
 
-from aptivi.core.config.context import (
-    APPLICATION_CONFIG_PATH,
-    ENV_PATH,
-    PROFILE_PATH,
-    RESUME_PATH,
-    RESUME_PDF_PATH,
-    SETTINGS_DIR,
-    VACANCY_CONFIG_PATH,
-    initialize_directories,
-)
 from aptivi.core.config.schemas import (
     ApplicationConfig,
     EnvironmentSettings,
     ProfileConfig,
     VacancyConfig,
+)
+from aptivi.core.context import (
+    APPLICATION_CONFIG_PATH,
+    ENV_PATH,
+    PROFILE_PATH,
+    RESUME_PATH,
+    RESUME_PDF_PATH,
+    SOURCES_CONFIG_PATH,
+    SOURCES_TEMPLATE_PATH,
+    VACANCY_CONFIG_PATH,
+    initialize_directories,
 )
 from aptivi.core.exceptions import ConfigError
 from aptivi.core.security import write_private_text_file
@@ -137,8 +138,19 @@ def setup_yaml(
     )
 
 
+def setup_sources() -> None:
+    if SOURCES_CONFIG_PATH.exists():
+        return
+
+    write_private_text_file(
+        SOURCES_CONFIG_PATH,
+        SOURCES_TEMPLATE_PATH.read_text(encoding="utf-8"),
+    )
+
+
 def run_init(*, interactive: bool = True) -> None:
     initialize_directories()
+    setup_sources()
 
     console.rule("Environment")
     setup_env(interactive=interactive)

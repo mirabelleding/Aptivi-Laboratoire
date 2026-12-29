@@ -3,27 +3,30 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from ..security import ensure_private_directory
+from .security import ensure_private_directory
 
-PACKAGE_DIR = Path(__file__).resolve().parents[2]
-CONFIG_DIR = Path(__file__).resolve().parent
+PACKAGE_DIR = Path(__file__).resolve().parents[1]
+PACKAGE_CONFIG_DIR = PACKAGE_DIR / "core" / "config"
 
 APP_DIR = Path(
     os.environ.get("APTIVI_DIR") or Path.home() / ".aptivi",
 )
 ENV_PATH = APP_DIR / ".env"
 DB_DIR = APP_DIR / "db"
-SETTINGS_DIR = APP_DIR / "settings"
+RUNTIME_CONFIG_DIR = APP_DIR / "config"
 
 PIPELINE_DB_PATH = DB_DIR / "pipeline.db"
 MEMORY_DB_PATH = DB_DIR / "memory.db"
 TELEMETRY_DB_PATH = DB_DIR / "telemetry.db"
 
-PROFILE_PATH = SETTINGS_DIR / "profile.yaml"
-RESUME_PATH = SETTINGS_DIR / "resume.txt"
-RESUME_PDF_PATH = SETTINGS_DIR / "resume.pdf"
-VACANCY_CONFIG_PATH = SETTINGS_DIR / "vacancy.yaml"
-APPLICATION_CONFIG_PATH = SETTINGS_DIR / "application.yaml"
+SOURCES_TEMPLATE_PATH = PACKAGE_CONFIG_DIR / "sources.yaml"
+SOURCES_CONFIG_PATH = RUNTIME_CONFIG_DIR / SOURCES_TEMPLATE_PATH.name
+
+PROFILE_PATH = RUNTIME_CONFIG_DIR / "profile.yaml"
+RESUME_PATH = RUNTIME_CONFIG_DIR / "resume.txt"
+RESUME_PDF_PATH = RUNTIME_CONFIG_DIR / "resume.pdf"
+VACANCY_CONFIG_PATH = RUNTIME_CONFIG_DIR / "vacancy.yaml"
+APPLICATION_CONFIG_PATH = RUNTIME_CONFIG_DIR / "application.yaml"
 
 GMAIL_DIR = APP_DIR / "gmail"
 GMAIL_CREDENTIALS_PATH = GMAIL_DIR / "credentials.json"
@@ -40,7 +43,7 @@ def initialize_directories():
     for path in [
         APP_DIR,
         DB_DIR,
-        SETTINGS_DIR,
+        RUNTIME_CONFIG_DIR,
         LOG_DIR,
         CHROME_WORKER_DIR,
         APPLY_WORKER_DIR,

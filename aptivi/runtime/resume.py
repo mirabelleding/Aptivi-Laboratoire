@@ -1,6 +1,3 @@
-import shutil
-from pathlib import Path
-
 from aptivi.config import paths as config_paths
 
 
