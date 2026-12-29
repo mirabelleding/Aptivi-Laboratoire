@@ -11,7 +11,7 @@ PACKAGE_CONFIG_DIR = PACKAGE_DIR / "core" / "config"
 APP_DIR = Path(
     os.environ.get("APTIVI_DIR") or Path.home() / ".aptivi",
 )
-ENV_PATH = APP_DIR / ".env"
+DOTENV_PATH = APP_DIR / ".env"
 DB_DIR = APP_DIR / "db"
 RUNTIME_CONFIG_DIR = APP_DIR / "config"
 
@@ -23,7 +23,7 @@ SOURCES_TEMPLATE_PATH = PACKAGE_CONFIG_DIR / "sources.yaml"
 SOURCES_CONFIG_PATH = RUNTIME_CONFIG_DIR / SOURCES_TEMPLATE_PATH.name
 
 PROFILE_PATH = RUNTIME_CONFIG_DIR / "profile.yaml"
-RESUME_PATH = RUNTIME_CONFIG_DIR / "resume.txt"
+RESUME_TXT_PATH = RUNTIME_CONFIG_DIR / "resume.txt"
 RESUME_PDF_PATH = RUNTIME_CONFIG_DIR / "resume.pdf"
 VACANCY_CONFIG_PATH = RUNTIME_CONFIG_DIR / "vacancy.yaml"
 APPLICATION_CONFIG_PATH = RUNTIME_CONFIG_DIR / "application.yaml"
@@ -54,5 +54,5 @@ def initialize_directories():
 
 
 def initialize_runtime() -> None:
-    load_dotenv(ENV_PATH)
+    load_dotenv(DOTENV_PATH, interpolate=False)
     initialize_directories()

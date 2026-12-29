@@ -1,6 +1,4 @@
 import pytest
-from sqlalchemy import select
-
 from aptivi.config import loaders as config_loaders
 from aptivi.vacancies import database as _database
 from aptivi.vacancies.database import pipeline_connection
@@ -11,6 +9,7 @@ from aptivi.vacancies.schema import (
     jobs,
     scores,
 )
+from sqlalchemy import select
 
 
 @pytest.fixture

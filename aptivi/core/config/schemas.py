@@ -1,40 +1,23 @@
 from __future__ import annotations
 
 import math
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, get_args
 
-from aptivi.core.exceptions import ConfigError
-from aptivi.runtime.network import parse_proxy
+from jobspy.model import Site
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    ValidationError,
     field_validator,
     model_validator,
 )
 
-DISCOVERY_SOURCES = (
-    "jobspy",
-    "workday",
-    "greenhouse",
-    "lever",
-    "ashby",
-    "smartextract",
-)
-ATS_SOURCES = ("greenhouse", "lever", "ashby")
-JOBSPY_SOURCES = (
-    "linkedin",
-    "indeed",
-    "zip_recruiter",
-    "glassdoor",
-    "google",
-    "bayt",
-    "naukri",
-    "bdjobs",
-    "hellowork",
-    "seek",
-)
+from aptivi.runtime.network import parse_proxy
+
+ATSProvider = Literal["greenhouse", "lever", "ashby"]
+
+JobSpySite = Literal[*(site.value for site in Site)]
+
 NonEmpty = Annotated[str, Field(min_length=1)]
 Positive = Annotated[int, Field(gt=0)]
 Nonnegative = Annotated[int, Field(ge=0)]
@@ -161,8 +144,12 @@ class VacancyConfig(_Model):
     workday_location_filter: bool = True
     include_remote: bool = True
 
-    ats_sources: list[str] = Field(
-        default_factory=lambda: list(ATS_SOURCES),
+    jobspy_sites: list[JobSpySite] = Field(
+        default_factory=lambda: ["indeed", "linkedin"],
+    )
+
+    ats_sources: list[ATSProvider] = Field(
+        default_factory=lambda: list(get_args(ATSProvider)),
     )
     ats_max_tier: Tier = 3
     ats_require_location: bool = True
@@ -184,35 +171,6 @@ class VacancyConfig(_Model):
         parse_proxy(value)
 
         return value
-
-    @field_validator("sites")
-    @classmethod
-    def valid_sites(cls, values):
-        for value in values:
-            if value in ATS_SOURCES:
-                raise ValueError(
-                    f"{value} belongs under ats_sources, not sites",
-                )
-
-            if value not in JOBSPY_SOURCES:
-                raise ValueError(
-                    (
-                        "unsupported JobSpy source; choose from "
-                        + ", ".join(JOBSPY_SOURCES)
-                    ),
-                )
-
-        return values
-
-    @field_validator("ats_sources")
-    @classmethod
-    def valid_ats_sources(cls, values):
-        if any(value not in ATS_SOURCES for value in values):
-            raise ValueError(
-                "ATS sources must be greenhouse, lever or ashby",
-            )
-
-        return values
 
 
 # ---- profile ----
@@ -543,56 +501,4 @@ class ApplicationConfig(_Model):
     experience: ExperienceSettings = Field(
         default_factory=ExperienceSettings,
         description="Experiential learning configuration",
-    )
-
-
-def validate_config(
-    data: Any,
-    model: type[BaseModel],
-    label: str,
-) -> dict:
-    try:
-        model.model_validate(data)
-
-    except ValidationError as exc:
-        # Pydantic's normal error string includes input values, potentially credentials.
-        details = []
-
-        for error in exc.errors(
-            include_url=False,
-            include_input=False,
-            include_context=False,
-        ):
-            loc = (
-                ".".join(
-                    str(part)
-                    for part in error["loc"]
-                )
-                or "root"
-            )
-            details.append(f"{loc}: {error['msg']}")
-        raise ConfigError(
-            f"{label}: " + "; ".join(details),
-        ) from None
-
-    return data
-
-
-def validate_sources(sources: list[str] | None) -> tuple[str, ...]:
-    if not sources:
-        return DISCOVERY_SOURCES
-    invalid = set(sources) - set(DISCOVERY_SOURCES)
-
-    if invalid:
-        raise ConfigError(
-            (
-                "Unknown discovery source. Choose from "
-                + ", ".join(DISCOVERY_SOURCES)
-            ),
-        )
-
-    return tuple(
-        source
-        for source in DISCOVERY_SOURCES
-        if source in sources
     )

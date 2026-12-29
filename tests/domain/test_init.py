@@ -275,7 +275,7 @@ def test_environment_aliases_and_round_trip(no_prompts):
         by_alias=True,
         interactive=False,
     )
-    content = config.build_env(EnvironmentSettings, values)
+    content = config.build_dotenv(EnvironmentSettings, values)
 
     assert values["CAPSOLVER_API_KEY"] is None
     assert "# CAPSOLVER_API_KEY=" in content
@@ -442,7 +442,7 @@ def test_setup_env_merges_existing_configuration(
     prompt = Mock(side_effect=["", "test-capsolver-key", ""])
     monkeypatch.setattr(config.Prompt, "ask", prompt)
 
-    services.setup_env()
+    services.setup_dotenv()
 
     assert dotenv_values(context.ENV_PATH, interpolate=False) == {
         "LLM_API_KEY": "existing-key",

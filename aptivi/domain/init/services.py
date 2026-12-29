@@ -15,9 +15,9 @@ from aptivi.core.config.schemas import (
 )
 from aptivi.core.context import (
     APPLICATION_CONFIG_PATH,
-    ENV_PATH,
+    DOTENV_PATH,
     PROFILE_PATH,
-    RESUME_PATH,
+    RESUME_TXT_PATH,
     RESUME_PDF_PATH,
     SOURCES_CONFIG_PATH,
     SOURCES_TEMPLATE_PATH,
@@ -28,7 +28,7 @@ from aptivi.core.exceptions import ConfigError
 from aptivi.core.security import write_private_text_file
 from aptivi.domain.init.config import (
     build_config,
-    build_env,
+    build_dotenv,
     build_yaml,
 )
 
@@ -43,7 +43,7 @@ def setup_resume() -> None:
 
     for label, destination in (
         ("Résumé (.pdf) path", RESUME_PDF_PATH),
-        ("Matching résumé (.txt) path", RESUME_PATH),
+        ("Matching résumé (.txt) path", RESUME_TXT_PATH),
     ):
         default = str(destination) if destination.is_file() else ""
 
@@ -75,13 +75,13 @@ def setup_resume() -> None:
             break
 
 
-def setup_env(*, interactive: bool = True) -> None:
-    if not interactive and ENV_PATH.exists():
+def setup_dotenv(*, interactive: bool = True) -> None:
+    if not interactive and DOTENV_PATH.exists():
         return
 
     existing = (
-        dotenv_values(ENV_PATH, interpolate=False)
-        if ENV_PATH.exists()
+        dotenv_values(DOTENV_PATH, interpolate=False)
+        if DOTENV_PATH.exists()
         else {}
     )
 
@@ -93,8 +93,8 @@ def setup_env(*, interactive: bool = True) -> None:
     )
 
     write_private_text_file(
-        ENV_PATH,
-        build_env(EnvironmentSettings, values),
+        DOTENV_PATH,
+        build_dotenv(EnvironmentSettings, values),
     )
 
 
@@ -153,7 +153,7 @@ def run_init(*, interactive: bool = True) -> None:
     setup_sources()
 
     console.rule("Environment")
-    setup_env(interactive=interactive)
+    setup_dotenv(interactive=interactive)
 
     if interactive:
         console.rule("Résumé")

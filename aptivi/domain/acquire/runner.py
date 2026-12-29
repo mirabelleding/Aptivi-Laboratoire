@@ -6,11 +6,37 @@ from threading import Event
 
 from rich.console import Console
 
+from aptivi.core.exceptions import ConfigError
 from aptivi.vacancies.observations import DiscoveryRun
 
 log = logging.getLogger(__name__)
 console = Console()
 
+DISCOVERY_RUNNERS = {
+    "jobspy": "run_discovery",
+    "workday": "run_workday_discovery",
+    "greenhouse": "run_greenhouse_discovery",
+    "lever": "run_lever_discovery",
+    "ashby": "run_ashby_discovery",
+    "smartextract": "run_smart_extract",
+}
+
+
+def select_discovery_sources(
+    sources: list[str] | None = None,
+) -> tuple[str, ...]:
+    if not sources:
+        return tuple(DISCOVERY_RUNNERS)
+
+    if invalid := set(sources) - DISCOVERY_RUNNERS.keys():
+        raise ConfigError(
+            f"Unknown discovery sources: {sorted(invalid)}",
+        )
+
+    return tuple(
+        source for source in DISCOVERY_RUNNERS
+        if source in sources
+    )
 
 def discover(
     workers: int = 1,
@@ -27,14 +53,6 @@ def discover(
 
     search = load_search_config()
     selected = validate_sources(sources)
-    runners = {
-        "jobspy": "run_discovery",
-        "workday": "run_workday_discovery",
-        "greenhouse": "run_greenhouse_discovery",
-        "lever": "run_lever_discovery",
-        "ashby": "run_ashby_discovery",
-        "smartextract": "run_smart_extract",
-    }
     results = []
 
     for source in selected:
@@ -62,7 +80,7 @@ def discover(
                     if source in {"greenhouse", "lever", "ashby"}
                     else f"aptivi.domain.acquire.discovery.{source}"
                 ),
-                runners[source],
+                DISCOVERY_RUNNERS[source],
             )
 
             kwargs = {} if source == "jobspy" else {"workers": workers}

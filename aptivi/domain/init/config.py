@@ -150,7 +150,7 @@ def build_config(
     return values
 
 
-def build_env(
+def build_dotenv(
     schema: type[BaseModel],
     values: dict[str, str | None],
 ) -> str:
