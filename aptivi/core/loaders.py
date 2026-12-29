@@ -92,7 +92,8 @@ def load_sources() -> SourcesConfig:
 def load_env_config() -> EnvironmentSettings:
     keys = (
         field.alias or name
-        for name, field in EnvironmentSettings.model_fields.items()
+        for name, field
+        in EnvironmentSettings.model_fields.items()
     )
     values = {
         key: os.environ[key]
@@ -101,7 +102,9 @@ def load_env_config() -> EnvironmentSettings:
     }
 
     return validate_config(
-        values, EnvironmentSettings, str(context.DOTENV_PATH),
+        values,
+        EnvironmentSettings,
+        str(context.DOTENV_PATH),
     )
 
 

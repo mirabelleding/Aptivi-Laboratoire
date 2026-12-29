@@ -53,6 +53,9 @@ def write_private_text_file(path: Path, text: str) -> None:
 
 
 def open_private_append_stream(path: Path, *, buffering: int = -1) -> TextIO:
+    if buffering == 0:
+        raise ValueError("Unbuffered text I/O is not supported.")
+
     if path.is_symlink():
         raise OSError(f"Refusing to append to a symlink: {path}")
 
