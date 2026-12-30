@@ -12,8 +12,6 @@ from pydantic import (
     model_validator,
 )
 
-from aptivi.runtime.network import parse_proxy
-
 ATSProvider = Literal["greenhouse", "lever", "ashby"]
 
 JobSpySite = Literal[*(site.value for site in Site)]
@@ -29,33 +27,45 @@ class _Model(BaseModel):
 
 
 # ---- Searches & Scoring----
-class Query(_Model):
-    query: NonEmpty
-    tier: Tier = 1
+SearchTerm = Annotated[str, Field(pattern=r"\S")]
 
-    @field_validator("query")
-    @classmethod
-    def not_blank(cls, value):
-        if not value.strip():
-            raise ValueError("query must not be blank")
 
-        return value
+class SearchQueries(_Model):
+    tier_1: list[SearchTerm] = Field(
+        default_factory=list,
+        description="Primary targets with high relevance",
+    )
+    tier_2: list[SearchTerm] = Field(
+        default_factory=list,
+        description="Related positions with broader scope",
+    )
+    tier_3: list[SearchTerm] = Field(
+        default_factory=list,
+        description="Exploratory queries with wider coverage",
+    )
 
 
 class Location(_Model):
-    location: NonEmpty
-    remote: bool = False
-
-
-class SearchDefaults(_Model):
-    country_indeed: str = "USA"
-    results_per_site: Positive = 50
-    hours_old: Positive = 168
+    location: NonEmpty = Field(
+        description="Geographic search location",
+    )
+    remote: bool = Field(
+        default=False,
+        description="Wether or not to include remote positions",
+    )
 
 
 class ScoreWeights(_Model):
-    suitability: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
-    desirability: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+    suitability: Annotated[
+        float, Field(ge=0, le=1, allow_inf_nan=False)
+    ] = Field(
+        description="Weight assigned to candidate suitability",
+    )
+    desirability: Annotated[
+        float, Field(ge=0, le=1, allow_inf_nan=False)
+    ] = Field(
+        description="Weight assigned to position desirability",
+    )
 
     @model_validator(mode="after")
     def validate_weight_sum(self) -> Self:
@@ -71,8 +81,15 @@ class Scoring(_Model):
             suitability=1.0,
             desirability=0.0,
         ),
+        description="Relative assessment weights; must sum to 1.0",
     )
-    candidate_preferences: str = ""
+    candidate_preferences: str = Field(
+        default="",
+        description=(
+            "Desired position characteristics, responsibilities "
+            "and career preferences for desirability assessment"
+        ),
+    )
 
     @model_validator(mode="after")
     def validate_preferences(self) -> Self:
@@ -81,37 +98,92 @@ class Scoring(_Model):
             and not self.candidate_preferences.strip()
         ):
             raise ValueError(
-                "Candidate preferences are required for weighted desirability scoring.",
+                "Candidate preferences are required "
+                "for weighted desirability scoring."
             )
 
         return self
 
 
-class ApplicationLocation(_Model):
-    primary: str | None = None
-    accept_patterns: list[str] = Field(default_factory=list)
-
-
 class DiscoverySettings(_Model):
-    workers: Positive = 1
-    requests_per_second: Annotated[float, Field(gt=0, le=10)] = 1.0
-    jobspy_interval_seconds: Annotated[float, Field(ge=1)] = 5.0
-    jobspy_max_results_per_site: Positive = 50
-    max_retries: Annotated[int, Field(ge=0, le=5)] = 2
+    workers: Positive = Field(
+        default=1,
+        description="Number of concurrent discovery workers",
+    )
+    requests_per_second: Annotated[
+        float, Field(gt=0, le=10)
+    ] = Field(
+        default=1.0,
+        description=(
+            "Maximum requests per second for Workday globally "
+            "and other direct or browser requests per host"
+        ),
+    )
+    jobspy_interval_seconds: Annotated[
+        float, Field(ge=1)
+    ] = Field(
+        default=5.0,
+        description="Minimum interval between searches on a JobSpy site",
+    )
+    jobspy_max_results_per_site: Positive = Field(
+        default=50,
+        description="Maximum results requested per JobSpy site and query",
+    )
+    max_retries: Annotated[int, Field(ge=0, le=5)] = Field(
+        default=2,
+        description="Maximum retries for transient request failures",
+    )
+    cooldown_seconds: Positive = Field(
+        default=60,
+        description="Fallback cooldown after HTTP 429 without Retry-After",
+    )
+    max_retry_wait_seconds: Positive = Field(
+        default=120,
+        description=(
+            "Maximum permitted retry delay in seconds; "
+            "longer delays defer further requests"
+        ),
+    )
+    workday_detail_cache_hours: Nonnegative = Field(
+        default=24,
+        description=(
+            "Workday detail cache validity in hours; "
+            "0 disables cache reads"
+        ),
+    )
 
-    cooldown_seconds: Positive = 60
-    max_retry_wait_seconds: Positive = 120
-    workday_detail_cache_hours: Nonnegative = 24
+
+class JobSpySettings(_Model):
+    sites: list[JobSpySite] = Field(
+        default_factory=lambda: ["indeed", "linkedin"],
+        description="Job boards accessed through JobSpy",
+    )
+    country: str = Field(
+        default="USA",
+        description="Country site for Indeed, Glassdoor and SEEK",
+    )
+    results_per_site: Positive = Field(
+        default=50,
+        description="Requested results per site and query",
+    )
+    hours_old: Positive = Field(
+        default=168,
+        description="Maximum posting age in hours",
+    )
+    glassdoor_location_map: dict[str, str] = Field(
+        default_factory=dict,
+        description="Location name overrides for Glassdoor searches",
+    )
 
 
 class LLMSettings(_Model):
     provider: str | None = Field(
         default=None,
-        description="LLM provider for vacancy preparation",
+        description="LLM provider for extraction and scoring",
     )
     model: str | None = Field(
         default=None,
-        description="Model for scoring and LLM-assisted extraction",
+        description="Model for extraction and scoring",
     )
     url: str | None = Field(
         default=None,
@@ -119,58 +191,137 @@ class LLMSettings(_Model):
     )
 
 
+class ProxyConfig(_Model):
+    host: NonEmpty
+    port: Annotated[int, Field(ge=1, le=65535)]
+    username: str | None = None
+    password: str | None = Field(default=None, repr=False)
+
+
 class VacancyConfig(_Model):
     llm: LLMSettings = Field(
         default_factory=LLMSettings,
-        description="Preparation LLM configuration",
+        description="LLM configuration for acquisition and scoring",
     )
+
+    # Search scope
+    queries: SearchQueries = Field(
+        default_factory=SearchQueries,
+        description="Search queries grouped by priority tier",
+    )
+    tiers: list[Tier] | None = Field(
+        default=None,
+        description=(
+            "Selected query tiers for JobSpy and public ATS discovery; "
+            "null includes all tiers subject to provider limits"
+        ),
+    )
+    locations: list[Location] = Field(
+        default_factory=list,
+        description="Geographic locations to search",
+    )
+    include_remote: bool = Field(
+        default=True,
+        description="Include explicitly fully remote vacancies",
+    )
+    location_accept: list[str] = Field(
+        default_factory=list,
+        description="Accepted discovery locations (case-insensitive literal matching)",
+    )
+    location_reject_non_remote: list[str] = Field(
+        default_factory=list,
+        description="Excluded non-remote locations (case-insensitive literal matching)",
+    )
+
+    # Exclusions
+    exclude_employers: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Excluded hiring employers (exact normalized names).\n"
+            "Specify employer aliases separately.\n"
+            "Existing vacancies remain stored."
+        ),
+    )
+    exclude_titles: list[str] = Field(
+        default_factory=list,
+        description="Excluded job title keywords (case-insensitive matching)",
+    )
+
+    # Discovery
     discovery: DiscoverySettings = Field(
         default_factory=DiscoverySettings,
-    )
-    queries: list[Query] = Field(default_factory=list)
-    locations: list[Location] = Field(default_factory=list)
-    sites: list[str] = Field(
-        default_factory=lambda: ["indeed", "linkedin"],
-    )
-    defaults: SearchDefaults = Field(default_factory=SearchDefaults)
-    tiers: list[Tier] | None = None
-    location_labels: list[str] | None = None
-    location_accept: list[str] = Field(default_factory=list)
-    location_reject_non_remote: list[str] = Field(default_factory=list)
-    exclude_titles: list[str] = Field(default_factory=list)
-
-    exclude_employers: list[str] = Field(default_factory=list)
-    workday_max_tier: Tier = 2
-    workday_location_filter: bool = True
-    include_remote: bool = True
-
-    jobspy_sites: list[JobSpySite] = Field(
-        default_factory=lambda: ["indeed", "linkedin"],
+        description="Discovery concurrency, request budgets and retry policies",
     )
 
+    # JobSpy
+    jobspy: JobSpySettings = Field(
+        default_factory=JobSpySettings,
+        description="JobSpy discovery configuration",
+    )
+
+    # Workday
+    workday_max_tier: Tier = Field(
+        default=2,
+        description="Maximum search query tier for Workday discovery",
+    )
+    workday_location_filter: bool = Field(
+        default=True,
+        description="Apply physical location filters to Workday vacancies",
+    )
+
+    # Public ATS
     ats_sources: list[ATSProvider] = Field(
         default_factory=lambda: list(get_args(ATSProvider)),
+        description="Enabled public ATS discovery providers",
     )
-    ats_max_tier: Tier = 3
-    ats_require_location: bool = True
-    ats_remote_countries: list[str] = Field(default_factory=list)
-    ats_allow_unscoped_remote: bool = False
-
-    ats_max_post_age_hours: Positive | None = None
-    ats_missing_threshold: Positive = 2
-    scoring: Scoring = Field(default_factory=Scoring)
-    location: ApplicationLocation = Field(
-        default_factory=ApplicationLocation,
+    ats_max_tier: Tier = Field(
+        default=3,
+        description="Maximum query tier for public ATS discovery",
     )
-    glassdoor_location_map: dict[str, str] = Field(default_factory=dict)
-    proxy: str | None = None
+    ats_require_location: bool = Field(
+        default=True,
+        description="Require location metadata when filtering ATS vacancies",
+    )
+    ats_remote_countries: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Countries from which the applicant can work remotely.\n"
+            "An empty list uses the general location filters."
+        ),
+    )
+    ats_allow_unscoped_remote: bool = Field(
+        default=False,
+        description=(
+            "Accept remote vacancies without explicit geographic scope "
+            "when remote country restrictions are configured"
+        ),
+    )
+    ats_max_post_age_hours: Positive | None = Field(
+        default=None,
+        description=(
+            "Maximum ATS posting age in hours; null disables the limit.\n"
+            "Vacancies with unknown posting dates are retained."
+        ),
+    )
+    ats_missing_threshold: Positive = Field(
+        default=2,
+        description=(
+            "Consecutive complete ATS snapshots without a vacancy "
+            "before marking it closed"
+        ),
+    )
 
-    @field_validator("proxy")
-    @classmethod
-    def validate_proxy(cls, value: str | None) -> str | None:
-        parse_proxy(value)
+    # Network
+    proxy: ProxyConfig | None = Field(
+        default=None,
+        description="Optional proxy for vacancy acquisition",
+    )
 
-        return value
+    # Scoring
+    scoring: Scoring = Field(
+        default_factory=Scoring,
+        description="Bidirectional job-fit assessment",
+    )
 
 
 # ---- profile ----
