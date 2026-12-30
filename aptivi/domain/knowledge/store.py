@@ -12,9 +12,6 @@ from aptivi.config import settings as config_settings
 from aptivi.core.config import context
 from aptivi.domain.knowledge import knowledge, views
 from aptivi.domain.knowledge.accounts import (
-    SCHEMA as ACCOUNTS_SCHEMA,
-)
-from aptivi.domain.knowledge.accounts import (
     known_accounts,
     record_accounts,
 )
@@ -25,23 +22,6 @@ from aptivi.domain.knowledge.reflection import (
 )
 
 logger = logging.getLogger(__name__)
-_SCHEMA = (
-    """CREATE TABLE IF NOT EXISTS reflections (
-        id INTEGER PRIMARY KEY, outcome TEXT NOT NULL, payload TEXT NOT NULL,
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
-    ACCOUNTS_SCHEMA,
-    """CREATE TABLE IF NOT EXISTS lessons (
-        category TEXT NOT NULL, observation_key TEXT NOT NULL, observation TEXT NOT NULL,
-        occurrences INTEGER NOT NULL DEFAULT 1,
-        last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        PRIMARY KEY (category, observation_key))""",
-    """CREATE TABLE IF NOT EXISTS issues (
-        id TEXT PRIMARY KEY, category TEXT NOT NULL, title TEXT NOT NULL,
-        detail TEXT NOT NULL, occurrences INTEGER NOT NULL DEFAULT 1,
-        resolved INTEGER NOT NULL DEFAULT 0,
-        last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
-    *experience_store.SCHEMA,
-)
 
 
 class Memory:
@@ -63,30 +43,6 @@ class Memory:
         self.memory = self.root / "MEMORY.md"
         self.knowledge = self.root / "KNOWLEDGE.md"
         self.screening_answers = self.root / "EXPERIENCE_ANSWERS.md"
-
-    @contextmanager
-    def _transaction(self):
-        self.root.mkdir(parents=True, exist_ok=True)
-        self.database.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.database, timeout=30)
-        connection.row_factory = sqlite3.Row
-
-        try:
-            connection.execute("PRAGMA foreign_keys = ON")
-            connection.execute("BEGIN IMMEDIATE")
-
-            for statement in _SCHEMA:
-                connection.execute(statement)
-
-            yield connection
-            connection.commit()
-
-        except BaseException:
-            connection.rollback()
-            raise
-
-        finally:
-            connection.close()
 
     def _read_checked(self, connection: sqlite3.Connection) -> None:
         knowledge.acknowledge_checked(self.open_issues, connection)

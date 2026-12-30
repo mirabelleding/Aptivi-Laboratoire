@@ -506,7 +506,6 @@ def run_pipeline(
     from aptivi.runtime.rate_limit import configure_discovery
 
     configure_discovery(search)
-    open_pipeline_database().dispose()
 
     # Execute
     if concurrent:

@@ -5,12 +5,6 @@ import re
 import sqlite3
 from urllib.parse import SplitResult, urlsplit
 
-SCHEMA = """CREATE TABLE IF NOT EXISTS accounts (
-    identity TEXT NOT NULL, portal_id TEXT NOT NULL, employer TEXT NOT NULL,
-    status TEXT NOT NULL, created_at TEXT, last_login_at TEXT,
-    last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (identity, portal_id))"""
-
 EVENTS = {
     "registered",
     "verification_pending",

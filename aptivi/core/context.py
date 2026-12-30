@@ -15,7 +15,7 @@ DOTENV_PATH = APP_DIR / ".env"
 DB_DIR = APP_DIR / "db"
 RUNTIME_CONFIG_DIR = APP_DIR / "config"
 
-PIPELINE_DB_PATH = DB_DIR / "pipeline.db"
+JOBS_DB_PATH = DB_DIR / "jobs.db"
 MEMORY_DB_PATH = DB_DIR / "memory.db"
 TELEMETRY_DB_PATH = DB_DIR / "telemetry.db"
 

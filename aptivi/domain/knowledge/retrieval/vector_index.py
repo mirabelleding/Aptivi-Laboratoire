@@ -10,18 +10,6 @@ from aptivi.domain.knowledge.retrieval.corpus import (
     digest,
 )
 
-_SCHEMA = '''CREATE TABLE IF NOT EXISTS screening_answers (
-    answer_id TEXT PRIMARY KEY,
-    category TEXT NOT NULL,
-    title TEXT NOT NULL,
-    question TEXT NOT NULL,
-    answer TEXT NOT NULL,
-    content_hash TEXT NOT NULL,
-    embedding_hash TEXT NOT NULL,
-    embedding_model TEXT,
-    embedding BLOB
-)'''
-
 
 class VectorIndex:
     def __init__(self, database: Path, source: Path):
@@ -35,16 +23,6 @@ class VectorIndex:
         except FileNotFoundError:
             return ''
 
-    def _connect(self):
-        self.database.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-            mode=0o700,
-        )
-        connection = sqlite3.connect(self.database, timeout=30)
-        connection.execute(_SCHEMA)
-
-        return connection
 
     def cached(self, model: str) -> dict[str, bytes]:
         with closing(
