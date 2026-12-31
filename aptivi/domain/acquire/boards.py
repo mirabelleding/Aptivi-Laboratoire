@@ -6,6 +6,7 @@ import polars as pl
 
 from .utils import parse_html
 
+TIMEZONE = "UTC" #TODO: move to config
 
 class BoardConfig(NamedTuple):
     base_url: str
@@ -47,7 +48,7 @@ LEVER_FIELDS = {
 }
 
 GREENHOUSE_FIELDS = {
-    "id": pl.Int64,
+    "id": pl.String,
     "internal_job_id": pl.Int64,
     "title": pl.String,
     "absolute_url": pl.String,
@@ -133,6 +134,9 @@ def transform_ashby_df(df: pl.DataFrame) -> pl.DataFrame:
             pl.col("compensation")
             .struct.field("scrapeableCompensationSalarySummary")
             .alias("compensation"),
+
+            pl.col("publishedAt")
+            .str.to_datetime(time_unit="us", time_zone=TIMEZONE)
         )
         .rename(ASHBY_RENAME)
     )
@@ -146,11 +150,15 @@ def transform_greenhouse_df(df: pl.LazyFrame) -> pl.LazyFrame:
                 partial(parse_html, escaped=True),
                 return_dtype=pl.String,
             ),
+
             pl.concat_list(
                 pl.col("location").struct.field("name")
             )
             .list.drop_nulls()
-            .alias("location")
+            .alias("location"),
+
+            pl.col("first_published")
+            .str.to_datetime(time_unit="us", time_zone=TIMEZONE)
         )
         .rename(GREENHOUSE_RENAME)
     )
@@ -195,22 +203,23 @@ def transform_lever_df(df: pl.DataFrame) -> pl.DataFrame:
         df
         .with_columns(
             _assemble_lever_description(),
-            (
-                pl.col("categories")
-                .struct.field("allLocations")
-                .list.unique(maintain_order=True)
-                .alias("location")
-            ),
-            (
-                pl.col("categories")
-                .struct.field("commitment")
-                .alias("employment_type")
-            ),
-            (
-                pl.from_epoch("createdAt", time_unit="ms")
-                .dt.replace_time_zone("UTC")
-                .alias("posted_at")
-            ),
+
+            pl.col("categories")
+            .struct.field("allLocations")
+            .list.unique(maintain_order=True)
+            .alias("location"),
+
+            pl.col("categories")
+            .struct.field("commitment")
+            .alias("employment_type"),
+
+            pl.from_epoch("createdAt", time_unit="ms")
+            .dt.replace_time_zone(TIMEZONE)
+            .alias("posted_at"),
+
+            pl.from_epoch("createdAt", time_unit="ms")
+            .dt.replace_time_zone(TIMEZONE)
+            .dt.cast_time_unit("us")
         )
         .rename(LEVER_RENAME)
     )

@@ -1,12 +1,11 @@
 import logging
-from collections.abc import Iterable
 from urllib.parse import quote
 
 import httpx
 import polars as pl
-import polars.selectors as cs
 
 from .boards import COLS, BoardConfig
+from .utils import iter_predicates
 
 logger = logging.getLogger(__name__)
 
@@ -60,10 +59,23 @@ class AcquisitionManager:
 
         return postings
 
-    def acquire(self) -> pl.DataFrame:
+    @staticmethod
+    def _project_columns(df: pl.LazyFrame) -> pl.LazyFrame:
+        existing = set(df.collect_schema().names())
+
+        return (
+            df.with_columns(
+                pl.lit(None).alias(col)
+                for col in COLS
+                if col not in existing
+            )
+            .select(COLS)
+        )
+
+    def acquire(self, preference) -> pl.DataFrame:
         return (
             pl.DataFrame(
-                self._collect_postings(self.slugs),
+                self._collect_postings(),
                 schema={
                     **self.fields,
                     "employer": pl.String,
@@ -72,6 +84,7 @@ class AcquisitionManager:
             )
             .lazy()
             .pipe(self.transform_fn)
-            .select(cs.by_name(*COLS, require_all=False))
+            .pipe(self._project_columns)
+            .filter(*iter_predicates(preference))
             .collect()
         )
