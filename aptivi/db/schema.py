@@ -29,7 +29,7 @@ jobs = Table(
     Column("job_id", Integer, primary_key=True),
     Column("url", Text, nullable=False, unique=True),
     Column("title", Text),
-    Column("salary", Text),
+    Column("compensation", Text),
     Column("description", Text),
     Column("location", Text),
     Column("site", Text),

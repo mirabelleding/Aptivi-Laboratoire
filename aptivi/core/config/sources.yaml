@@ -455,8 +455,8 @@ greenhouse:
     name: "Questrade"
   robinhood:
     name: "Robinhood"
-  tribalscale:
-    name: "TribalScale"
+  # tribalscale:
+  #   name: "TribalScale"  404
   leagueinc:
     name: "League"
   doordashcanada:
@@ -481,8 +481,8 @@ greenhouse:
     name: "Cloudflare"
   coconutsoftware:
     name: "Coconut Software"
-  coursera:
-    name: "Coursera"
+  # coursera:
+  #   name: "Coursera" 404
   cresta:
     name: "Cresta"
   faire:
@@ -493,8 +493,8 @@ greenhouse:
     name: "Grafana Labs"
   guidepoint:
     name: "Guidepoint"
-  minimal:
-    name: "Minimal"
+  # minimal:
+  #   name: "Minimal" 404
   mozilla:
     name: "Mozilla"
   northbeam:
@@ -645,9 +645,8 @@ ashby:
     name: "KOHO"
   lazer:
     name: "Lazer"
-  lime:
-    name: "Lime"
-    enabled: false  # Public posting API returns HTTP 404
+  # lime:
+  #   name: "Lime"  # Public posting API returns HTTP 404
   loopio:
     name: "Loopio"
   marqeta-inc:
