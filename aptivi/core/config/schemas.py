@@ -8,6 +8,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StringConstraints,
     field_validator,
     model_validator,
 )
@@ -17,44 +18,17 @@ ATSProvider = Literal["greenhouse", "lever", "ashby"]
 JobSpySite = Literal[*(site.value for site in Site)]
 
 NonEmpty = Annotated[str, Field(min_length=1)]
+NonBlank = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1),
+]
 Positive = Annotated[int, Field(gt=0)]
 Nonnegative = Annotated[int, Field(ge=0)]
-Tier = Annotated[int, Field(ge=1, le=3)]
-
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
 # ---- Searches & Scoring----
-SearchTerm = Annotated[str, Field(pattern=r"\S")]
-
-
-class SearchQueries(_Model):
-    tier_1: list[SearchTerm] = Field(
-        default_factory=list,
-        description="Primary targets with high relevance",
-    )
-    tier_2: list[SearchTerm] = Field(
-        default_factory=list,
-        description="Related positions with broader scope",
-    )
-    tier_3: list[SearchTerm] = Field(
-        default_factory=list,
-        description="Exploratory queries with wider coverage",
-    )
-
-
-class Location(_Model):
-    location: NonEmpty = Field(
-        description="Geographic search location",
-    )
-    remote: bool = Field(
-        default=False,
-        description="Wether or not to include remote positions",
-    )
-
-
 class ScoreWeights(_Model):
     suitability: Annotated[
         float, Field(ge=0, le=1, allow_inf_nan=False)
@@ -78,7 +52,7 @@ class ScoreWeights(_Model):
 class Scoring(_Model):
     weights: ScoreWeights = Field(
         default_factory=lambda: ScoreWeights(
-            suitability=1.0,
+            suitability=1.,
             desirability=0.0,
         ),
         description="Relative assessment weights; must sum to 1.0",
@@ -105,29 +79,12 @@ class Scoring(_Model):
         return self
 
 
-class DiscoverySettings(_Model):
-    workers: Positive = Field(
-        default=1,
-        description="Number of concurrent discovery workers",
-    )
+class RetrievalSettings(_Model):
     requests_per_second: Annotated[
         float, Field(gt=0, le=10)
     ] = Field(
         default=1.0,
-        description=(
-            "Maximum requests per second for Workday globally "
-            "and other direct or browser requests per host"
-        ),
-    )
-    jobspy_interval_seconds: Annotated[
-        float, Field(ge=1)
-    ] = Field(
-        default=5.0,
-        description="Minimum interval between searches on a JobSpy site",
-    )
-    jobspy_max_results_per_site: Positive = Field(
-        default=50,
-        description="Maximum results requested per JobSpy site and query",
+        description="Maximum requests per second",
     )
     max_retries: Annotated[int, Field(ge=0, le=5)] = Field(
         default=2,
@@ -139,10 +96,7 @@ class DiscoverySettings(_Model):
     )
     max_retry_wait_seconds: Positive = Field(
         default=120,
-        description=(
-            "Maximum permitted retry delay in seconds; "
-            "longer delays defer further requests"
-        ),
+        description="Maximum permitted retry delay in seconds",
     )
     workday_detail_cache_hours: Nonnegative = Field(
         default=24,
@@ -158,7 +112,7 @@ class JobSpySettings(_Model):
         default_factory=lambda: ["indeed", "linkedin"],
         description="Job boards accessed through JobSpy",
     )
-    country: str = Field(
+    country: NonBlank = Field(
         default="USA",
         description="Country site for Indeed, Glassdoor and SEEK",
     )
@@ -166,9 +120,9 @@ class JobSpySettings(_Model):
         default=50,
         description="Requested results per site and query",
     )
-    hours_old: Positive = Field(
-        default=168,
-        description="Maximum posting age in hours",
+    interval_seconds: Annotated[float, Field(ge=1)] = Field(
+        default=5.0,
+        description="Minimum interval between searches on a site",
     )
     glassdoor_location_map: dict[str, str] = Field(
         default_factory=dict,
@@ -179,11 +133,9 @@ class JobSpySettings(_Model):
 class LLMSettings(_Model):
     provider: str | None = Field(
         default=None,
-        description="LLM provider for extraction and scoring",
     )
     model: str | None = Field(
         default=None,
-        description="Model for extraction and scoring",
     )
     url: str | None = Field(
         default=None,
@@ -204,117 +156,69 @@ class VacancyConfig(_Model):
         description="LLM configuration for acquisition and scoring",
     )
 
-    # Search scope
-    queries: SearchQueries = Field(
-        default_factory=SearchQueries,
-        description="Search queries grouped by priority tier",
-    )
-    tiers: list[Tier] | None = Field(
+    # Eligibility
+    max_post_age_hours: Positive | None = Field(
         default=None,
         description=(
-            "Selected query tiers for JobSpy and public ATS discovery; "
-            "null includes all tiers subject to provider limits"
-        ),
-    )
-    locations: list[Location] = Field(
-        default_factory=list,
-        description="Geographic locations to search",
-    )
-    include_remote: bool = Field(
-        default=True,
-        description="Include explicitly fully remote vacancies",
-    )
-    location_accept: list[str] = Field(
-        default_factory=list,
-        description="Accepted discovery locations (case-insensitive literal matching)",
-    )
-    location_reject_non_remote: list[str] = Field(
-        default_factory=list,
-        description="Excluded non-remote locations (case-insensitive literal matching)",
-    )
-
-    # Exclusions
-    exclude_employers: list[str] = Field(
-        default_factory=list,
-        description=(
-            "Excluded hiring employers (exact normalized names).\n"
-            "Specify employer aliases separately.\n"
-            "Existing vacancies remain stored."
-        ),
-    )
-    exclude_titles: list[str] = Field(
-        default_factory=list,
-        description="Excluded job title keywords (case-insensitive matching)",
-    )
-
-    # Discovery
-    discovery: DiscoverySettings = Field(
-        default_factory=DiscoverySettings,
-        description="Discovery concurrency, request budgets and retry policies",
-    )
-
-    # JobSpy
-    jobspy: JobSpySettings = Field(
-        default_factory=JobSpySettings,
-        description="JobSpy discovery configuration",
-    )
-
-    # Workday
-    workday_max_tier: Tier = Field(
-        default=2,
-        description="Maximum search query tier for Workday discovery",
-    )
-    workday_location_filter: bool = Field(
-        default=True,
-        description="Apply physical location filters to Workday vacancies",
-    )
-
-    # Public ATS
-    ats_sources: list[ATSProvider] = Field(
-        default_factory=lambda: list(get_args(ATSProvider)),
-        description="Enabled public ATS discovery providers",
-    )
-    ats_max_tier: Tier = Field(
-        default=3,
-        description="Maximum query tier for public ATS discovery",
-    )
-    ats_require_location: bool = Field(
-        default=True,
-        description="Require location metadata when filtering ATS vacancies",
-    )
-    ats_remote_countries: list[str] = Field(
-        default_factory=list,
-        description=(
-            "Countries from which the applicant can work remotely.\n"
-            "An empty list uses the general location filters."
-        ),
-    )
-    ats_allow_unscoped_remote: bool = Field(
-        default=False,
-        description=(
-            "Accept remote vacancies without explicit geographic scope "
-            "when remote country restrictions are configured"
-        ),
-    )
-    ats_max_post_age_hours: Positive | None = Field(
-        default=None,
-        description=(
-            "Maximum ATS posting age in hours; null disables the limit.\n"
+            "Maximum posting age in hours; null disables the limit. "
             "Vacancies with unknown posting dates are retained."
         ),
     )
-    ats_missing_threshold: Positive = Field(
-        default=2,
+    location_accept: list[NonBlank] = Field(
+        min_length=1,
+        description="Accepted geographic locations; at least one required",
+    )
+    location_accept_remote: list[NonBlank] = Field(
+        default_factory=list,
+        description="Additional accepted locations for remote vacancies",
+    )
+    employment_types: list[NonBlank] = Field(
+        default_factory=list,
         description=(
-            "Consecutive complete ATS snapshots without a vacancy "
-            "before marking it closed"
+            "Accepted employment arrangements: full-time, part-time, etc."
         ),
+    )
+    workplace_types: list[NonBlank] = Field(
+        default_factory=list,
+        description="Accepted workplace arrangements: onsite, hybrid, remote",
+    )
+
+    # Exclusions
+    exclude_employment_types: list[NonBlank] = Field(
+        default_factory=list,
+        description="Excluded employment arrangements",
+    )
+    exclude_employers: list[NonBlank] = Field(
+        default_factory=list,
+        description="Excluded hiring employers",
+    )
+    exclude_titles: list[NonBlank] = Field(
+        default_factory=list,
+        description="Excluded job title words or phrases",
+    )
+
+    # Acquisition
+    search_queries: list[NonBlank] = Field(
+        default_factory=list,
+        description="Search terms for query-based vacancy acquisition",
+    )
+    retrieval: RetrievalSettings = Field(
+        default_factory=RetrievalSettings,
+        description="Retrieval rate limits, retry policies and caching",
+    )
+    jobspy: JobSpySettings = Field(
+        default_factory=JobSpySettings,
+        description="JobSpy acquisition configuration",
+    )
+    ats_sources: list[ATSProvider] = Field(
+        default_factory=lambda: list(get_args(ATSProvider)),
+        description="Enabled public ATS providers",
     )
 
     # Network
     proxy: ProxyConfig | None = Field(
         default=None,
-        description="Optional proxy for vacancy acquisition",
+        description="Optional proxy for acquisition",
     )
 
     # Scoring
@@ -345,7 +249,7 @@ class Personal(_Model):
 
 class Compensation(_Model):
     salary_expectation: Nonnegative
-    salary_currency: str = "USD"
+    salary_currency: NonBlank
     salary_range_min: Nonnegative | None = None
     salary_range_max: Nonnegative | None = None
     currency_conversion_note: str = ""
@@ -374,14 +278,6 @@ class WorkAuthorization(_Model):
     legally_authorized_to_work: bool | None = None
     require_sponsorship: bool | None = None
     work_permit_type: str | None = None
-    has_valid_sin: bool | None = None
-
-
-class Experience(_Model):
-    years_of_experience_total: str | int | float | None = None
-    education_level: str = ""
-    current_title: str = ""
-    target_role: str = ""
 
 
 class PortalCredentials(_Model):
@@ -431,32 +327,37 @@ class EEOVoluntary(_Model):
     ethnicity: str | None = None
 
 
-class EmploymentPreferences(_Model):
-    employment_types: list[str] = Field(
-        default_factory=lambda: ["permanent"],
-    )
-    work_schedules: list[str] = Field(
-        default_factory=lambda: ["full_time"],
-    )
-
-
 class ProfileConfig(_Model):
-    personal: Personal | None = None
-    work_authorization: WorkAuthorization | None = None
-    compensation: Compensation | None = None
-    experience: Experience = Field(default_factory=Experience)
-    skills_boundary: dict[str, list[str]] = Field(default_factory=dict)
+    personal: Personal | None = Field(
+        default=None,
+        description="Personal identification and contact information",
+    )
+    work_authorization: WorkAuthorization | None = Field(
+        default=None,
+        description="Work authorisation and sponsorship requirements",
+    )
+    compensation: Compensation | None = Field(
+        default=None,
+        description="Compensation expectations for application responses",
+    )
+
+    skills: list[NonBlank] = Field(
+        default_factory=list,
+        description="Applicant skills available for application forms",
+    )
     earliest_start_date: str | None = Field(
         default=None,
         description="Earliest available employment start date or notice period",
     )
 
-    employment_preferences: EmploymentPreferences = Field(
-        default_factory=EmploymentPreferences,
+    screening_answers: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Explicit responses to application screening questions",
     )
-
-    screening_answers: dict[str, Any] = Field(default_factory=dict)
-    application_instructions: list[str] = Field(default_factory=list)
+    application_instructions: list[str] = Field(
+        default_factory=list,
+        description="Applicant-specific application instructions",
+    )
 
     portal_credentials: PortalCredentials = Field(
         default_factory=PortalCredentials,
@@ -549,11 +450,9 @@ class EnvironmentSettings(_Model):
 class ApplicationAgentSettings(_Model):
     backend: str | None = Field(
         default=None,
-        description="Browser-driven application agent backend",
     )
     model: str | None = Field(
         default=None,
-        description="Application agent model; omit to use the backend default",
     )
 
 
@@ -606,15 +505,13 @@ class BrowserSettings(_Model):
 class IntegrationSettings(_Model):
     simplify_enabled: bool = Field(
         default=False,
-        description="Enable Simplify Copilot integration",
     )
     gmail_enabled: bool = Field(
         default=False,
-        description="Enable recruitment mailbox integration",
     )
 
 
-class ExperienceSettings(_Model):
+class KnowledgeRetrievalSettings(_Model):
     policy: Literal[
         "frequency",
         "posterior_mean",
@@ -628,7 +525,7 @@ class ExperienceSettings(_Model):
     )
     efficiency: bool = Field(
         default=False,
-        description="Enable secondary context-normalized efficiency ranking",
+        description="Secondary context-normalized efficiency ranking",
     )
 
 
@@ -649,7 +546,7 @@ class ApplicationConfig(_Model):
         default_factory=IntegrationSettings,
         description="External service integrations",
     )
-    experience: ExperienceSettings = Field(
-        default_factory=ExperienceSettings,
+    knowledge_retrieval: KnowledgeRetrievalSettings = Field(
+        default_factory=KnowledgeRetrievalSettings,
         description="Experiential learning configuration",
     )
