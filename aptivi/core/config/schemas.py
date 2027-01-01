@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from jobspy.model import Site
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -14,16 +15,69 @@ from pydantic import (
     model_validator,
 )
 
-ATSProvider = Literal["greenhouse", "lever", "ashby"]
+from ..exceptions import ConfigError
 
-JobSpySite = Literal[*(site.value for site in Site)]
+JOBSPY_SITES = frozenset(site.value for site in Site)
+
+
+def _validate_jobspy_site(value: str) -> str:
+    if value not in JOBSPY_SITES:
+        raise ConfigError(
+            f"Expected one of: {', '.join(sorted(JOBSPY_SITES))}"
+        )
+
+    return value
+
+
+def _get_ats_sources() -> list[str]:
+    from aptivi.domain.acquire.boards import BOARDS
+
+    return list(BOARDS)
+
+
+def _validate_ats_provider(value: str) -> str:
+    if value not in _get_ats_sources():
+        raise ConfigError(f"Unsupported ATS provider: {value}")
+
+    return value
+
+
+def _validate_timezone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+
+        raise ConfigError("Invalid IANA timezone name") from exc
+
+    return value
+
+
+type Preference = bool | str | None
+
+type JobSpySite = Annotated[
+    str,
+    AfterValidator(_validate_jobspy_site),
+]
+
+type ATSProvider = Annotated[
+    str,
+    AfterValidator(_validate_ats_provider),
+]
 
 NonEmpty = Annotated[str, Field(min_length=1)]
+
 NonBlank = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1),
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1),
 ]
+
 Positive = Annotated[int, Field(gt=0)]
+
 Nonnegative = Annotated[int, Field(ge=0)]
+
+Timezone = Annotated[str, AfterValidator(_validate_timezone)]
+
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -56,10 +110,9 @@ class Scoring(_Model):
             suitability=1.,
             desirability=0.0,
         ),
-        description="Relative assessment weights; must sum to 1.0",
     )
     candidate_preferences: str = Field(
-        default="",
+        default=None,
         description=(
             "Desired position characteristics, responsibilities "
             "and career preferences for desirability assessment"
@@ -169,7 +222,7 @@ class VacancyConfig(_Model):
         min_length=1,
         description="Accepted geographic locations; at least one required",
     )
-    location_accept_remote: list[NonBlank] = Field(
+    location_remote_accept: list[NonBlank] = Field(
         default_factory=list,
         description="Additional accepted locations for remote vacancies",
     )
@@ -185,17 +238,15 @@ class VacancyConfig(_Model):
     )
 
     # Exclusions
-    exclude_employment_types: list[NonBlank] = Field(
+    employment_types_exclude: list[NonBlank] = Field(
         default_factory=list,
-        description="Excluded employment arrangements",
     )
-    exclude_employers: list[NonBlank] = Field(
+    employers_exclude: list[NonBlank] = Field(
         default_factory=list,
-        description="Excluded hiring employers",
     )
-    exclude_titles: list[NonBlank] = Field(
+    titles_exclude: list[NonBlank] = Field(
         default_factory=list,
-        description="Excluded job title words or phrases",
+        description="Excluded job title keywords or phrases",
     )
 
     # Acquisition
@@ -212,7 +263,7 @@ class VacancyConfig(_Model):
         description="JobSpy acquisition configuration",
     )
     ats_sources: list[ATSProvider] = Field(
-        default_factory=lambda: list(get_args(ATSProvider)),
+        default_factory=_get_ats_sources,
         description="Enabled public ATS providers",
     )
 
@@ -233,46 +284,24 @@ class VacancyConfig(_Model):
 class Personal(_Model):
     full_name: NonEmpty
     email: NonEmpty
-    preferred_name: str = ""
-    phone: str = ""
-    address: str = ""
+    preferred_name: str | None = None
+    phone: str | None = None
+    address: str | None = None
 
-    city: str = ""
-    province_state: str = ""
-    country: str = ""
-    postal_code: str = ""
-    linkedin_url: str = ""
+    city: str | None = None
+    province_state: str | None = None
+    country: str | None = None
+    postal_code: str | None = None
+    linkedin_url: str | None = None
 
-    github_url: str = ""
-    portfolio_url: str = ""
-    website_url: str = ""
+    github_url: str | None = None
+    portfolio_url: str | None = None
+    website_url: str | None = None
 
 
 class Compensation(_Model):
-    salary_expectation: Nonnegative
-    salary_currency: NonBlank
-    salary_range_min: Nonnegative | None = None
-    salary_range_max: Nonnegative | None = None
-    currency_conversion_note: str = ""
-
-    @model_validator(mode="after")
-    def ordered_range(self):
-        lo, mid, hi = (
-            self.salary_range_min,
-            self.salary_expectation,
-            self.salary_range_max,
-        )
-
-        if (
-            mid < 0
-            or (lo is not None and not 0 <= lo <= mid)
-            or (hi is not None and hi < mid)
-        ):
-            raise ValueError(
-                "salary expectation must be within the nonnegative salary range",
-            )
-
-        return self
+    salary_expectation: str | None = None
+    salary_currency: str | None = None
 
 
 class WorkAuthorization(_Model):
@@ -282,86 +311,77 @@ class WorkAuthorization(_Model):
 
 
 class PortalCredentials(_Model):
-    email: str = ""
-    password: str = ""
-
-
-# Explicit conditions may be expressed in text; null means unspecified.
-Preference = bool | str | None
+    email: NonBlank
+    password: str = Field(repr=False, min_length=1)
 
 
 class Consent(_Model):
+    # Recruitment portal
     recruitment_portal_terms: Preference = None
-    recruitment_data_processing: Preference = None
-    future_opportunities: Preference = None
-    marketing_communications: Preference = None
-    background_check: Preference = None
+    application_data_processing: Preference = None
+    applicant_profile_storage: Preference = None
+    application_data_retention: Preference = None
 
+    # Communications
+    current_application_contact: Preference = None
+    future_opportunities_contact: Preference = None
+    recruitment_events_contact: Preference = None
+    marketing_communications: Preference = None
+
+    # Assessment
+    background_check: Preference = None
     interview_recording: Preference = None
     interview_transcription: Preference = None
     ai_assisted_evaluation: Preference = None
     biometric_analysis: Preference = None
+
+    # Other data usage
     secondary_data_usage: Preference = None
-
-    legal_waivers: Preference = None
-    processing_personal_data_for_job_applications: Preference = None
-    storing_applicant_profile: Preference = None
-    contact_regarding_current_application: Preference = None
-    contact_regarding_future_job_opportunities: Preference = None
-
-    contact_regarding_recruitment_events: Preference = None
-    recruitment_data_storage: Preference = None
 
 
 class EEOVoluntary(_Model):
     gender: str | None = None
-    sex: str | None = None
     pronouns: str | None = None
     race_ethnicity: str | None = None
     veteran_status: Preference = None
-
+    lgbtq: Preference = None
     disability_status: Preference = None
-    gender_identity: str | None = None
-    transgender_status: Preference = None
-    sexual_orientation: str | None = None
-    race: str | None = None
-    ethnicity: str | None = None
 
 
 class ProfileConfig(_Model):
-    personal: Personal | None = Field(
-        default=None,
+    personal: Personal = Field(
         description="Personal identification and contact information",
     )
-    work_authorization: WorkAuthorization | None = Field(
-        default=None,
-        description="Work authorisation and sponsorship requirements",
+    work_authorization: WorkAuthorization = Field(
+        description="Work authorization and sponsorship requirements",
     )
-    compensation: Compensation | None = Field(
-        default=None,
+    compensation: Compensation = Field(
         description="Compensation expectations for application responses",
     )
 
     skills: list[NonBlank] = Field(
         default_factory=list,
-        description="Applicant skills available for application forms",
+        description="Skills for filling application forms",
     )
     earliest_start_date: str | None = Field(
-        default=None,
         description="Earliest available employment start date or notice period",
+        default=None,
     )
 
     screening_answers: dict[str, Any] = Field(
         default_factory=dict,
-        description="Explicit responses to application screening questions",
+        description="Application screening questions and their predefined answers",
     )
-    application_instructions: list[str] = Field(
-        default_factory=list,
-        description="Applicant-specific application instructions",
+    application_instructions: str = Field(
+        default_factory=None,
+        description="Custom instructions appended to the application agent's prompt",
     )
 
-    portal_credentials: PortalCredentials = Field(
-        default_factory=PortalCredentials,
+    portal_credentials: PortalCredentials | None = Field(
+        description=(
+            "Credentials used by the application agent for "
+            "recruitment portal registration and sign-in"
+        ),
     )
     consent: Consent = Field(default_factory=Consent)
     eeo_voluntary: EEOVoluntary = Field(default_factory=EEOVoluntary)
@@ -445,29 +465,16 @@ class EnvironmentSettings(_Model):
         default=None,
         description="Path to a custom TLS CA certificate bundle",
     )
-    timezone: str = Field(
+    timezone: Timezone = Field(
         default="UTC",
-        description="Used for records timestamps; follows IANA timezone name format (e.g. 'UTC')",
+        description="Used for record timestamps (IANA timezone name format)",
     )
 
-    @field_validator("timezone")
-    @classmethod
-    def validate_timezone(cls, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except ZoneInfoNotFoundError as exc:
-            raise ValueError("Invalid IANA timezone name") from exc
-
-        return value
 
 # ---- Application ----
 class ApplicationAgentSettings(_Model):
-    backend: str | None = Field(
-        default=None,
-    )
-    model: str | None = Field(
-        default=None,
-    )
+    backend: NonBlank
+    model: NonBlank
 
 
 class ExecutionSettings(_Model):
@@ -525,21 +532,27 @@ class IntegrationSettings(_Model):
     )
 
 
-class KnowledgeRetrievalSettings(_Model):
-    policy: Literal[
+class ExperientialLearningSettings(_Model):
+    selection_algorithm: Literal[
         "frequency",
         "posterior_mean",
         "thompson_sampling",
     ] = Field(
         default="thompson_sampling",
         description=(
-            "Advisory lesson selection policy: frequency, "
-            "posterior_mean or thompson_sampling"
+            "Algorithm for selecting knowledge from previous application experiences: "
+            "frequency favours frequently encountered records, "
+            "posterior_mean favours records with higher estimated success rates, "
+            "and thompson_sampling balances proven usefulness with exploration"
         ),
     )
-    efficiency: bool = Field(
+    efficiency_ranking: bool = Field(
         default=False,
-        description="Secondary context-normalized efficiency ranking",
+        description=(
+            "Enable secondary knowledge ranking based on execution efficiency, "
+            "considering application duration, token consumption and tool calls "
+            "relative to comparable application contexts"
+        ),
     )
 
 
@@ -550,7 +563,7 @@ class ApplicationConfig(_Model):
     )
     execution: ExecutionSettings = Field(
         default_factory=ExecutionSettings,
-        description="Application eligibility and execution constraints",
+        description="Application execution criteria and operational limits",
     )
     browser: BrowserSettings = Field(
         default_factory=BrowserSettings,
@@ -560,7 +573,7 @@ class ApplicationConfig(_Model):
         default_factory=IntegrationSettings,
         description="External service integrations",
     )
-    knowledge_retrieval: KnowledgeRetrievalSettings = Field(
-        default_factory=KnowledgeRetrievalSettings,
+    experiential_learning: ExperientialLearningSettings = Field(
+        default_factory=ExperientialLearningSettings,
         description="Experiential learning configuration",
     )

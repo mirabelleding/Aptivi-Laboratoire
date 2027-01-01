@@ -2,35 +2,25 @@ import re
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
 from html import unescape
-from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 import polars as pl
 from bs4 import BeautifulSoup
 
+from aptivi.core.config.schemas import VacancyConfig
 
-def parse_html(content: str, *, escaped: bool = False) -> str:
+TYPE_SEPARATORS = r"[\s_-]+"
+
+
+def parse_html(
+    content: str,
+    *,
+    escaped: bool = False,
+) -> str:
     return BeautifulSoup(
         unescape(content) if escaped else content,
         "html.parser",
     ).get_text("\n", strip=True)
-
-
-class ApplicantPreference(NamedTuple):
-    accepted_locations: tuple[str, ...] = ()
-    accepted_remote_locations: tuple[str, ...] = ()
-    accepted_employment_types: tuple[str, ...] = ()
-    accepted_workplace_types: tuple[str, ...] = ()
-
-    excluded_titles: tuple[str, ...] = ()
-    excluded_employers: tuple[str, ...] = ()
-    excluded_employment_types: tuple[str, ...] = ()
-    post_max_age: timedelta | None = None
-
-
-TIMEZONE = ZoneInfo("UTC")
-
-TYPE_SEPARATORS = r"[\s_-]+"
 
 
 def _normalize_string(expr: pl.Expr) -> pl.Expr:
@@ -40,15 +30,17 @@ def _normalize_string(expr: pl.Expr) -> pl.Expr:
         .str.replace_all(TYPE_SEPARATORS, "")
     )
 
+
 def _build_location_predicate(
-    accepted_locations: Iterable[str],
-    accepted_remote_locations: Iterable[str],
+    location_accept: Iterable[str],
+    location_remote_accept: Iterable[str],
 ) -> pl.Expr:
     local_match, remote_match = (
         (
             pl.col("location")
             .list.eval(
-                pl.element().str.contains_any(
+                pl.element()
+                .str.contains_any(
                     patterns,
                     ascii_case_insensitive=True,
                 )
@@ -59,7 +51,7 @@ def _build_location_predicate(
         if patterns else pl.lit(False)
         for patterns in map(
             list,
-            (accepted_locations, accepted_remote_locations),
+            (location_accept, location_remote_accept),
         )
     )
 
@@ -73,24 +65,28 @@ def _build_location_predicate(
 
 
 def iter_predicates(
-    preference: ApplicantPreference,
+    config: VacancyConfig,
+    timezone: str = ZoneInfo("UTC"),
 ) -> Iterator[pl.Expr]:
 
     employment_type, workplace_type = (
         _normalize_string(pl.col(column))
-        for column in ("employment_type", "workplace_type")
+        for column in (
+            "employment_type",
+            "workplace_type",
+        )
     )
 
-    if preference.accepted_locations or preference.accepted_remote_locations:
+    if config.location_accept or config.location_remote_accept:
         yield _build_location_predicate(
-            preference.accepted_locations,
-            preference.accepted_remote_locations,
+            config.location_accept,
+            config.location_remote_accept,
         )
 
     for expr, values, exclude in (
-        (employment_type, preference.accepted_employment_types, False),
-        (workplace_type, preference.accepted_workplace_types, False),
-        (employment_type, preference.excluded_employment_types, True),
+        (employment_type, config.employment_types, False),
+        (workplace_type, config.workplace_types, False),
+        (employment_type, config.employment_types_exclude, True),
     ):
         if not values:
             continue
@@ -106,17 +102,22 @@ def iter_predicates(
             ~match if exclude else match
         ).fill_null(True)
 
-    if preference.post_max_age is not None:
-        cutoff = datetime.now(TIMEZONE) - preference.post_max_age
-        yield (pl.col("posted_at") >= cutoff).fill_null(True)
+    if config.max_post_age_hours is not None:
+        cutoff = datetime.now(timezone) - config.max_post_age_hours
 
-    if preference.excluded_employers:
+        yield (
+            pl.col("posted_at") >= cutoff
+        ).fill_null(True)
+
+    if config.employers_exclude:
         yield ~pl.col("employer").is_in(
-            preference.excluded_employers
+            config.employers_exclude
         )
 
-    if preference.excluded_titles:
-        pattern = "|".join(map(re.escape, preference.excluded_titles))
+    if config.titles_exclude:
+        pattern = "|".join(
+            map(re.escape, config.titles_exclude)
+        )
 
         yield ~(
             pl.col("title")

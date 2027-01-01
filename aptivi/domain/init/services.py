@@ -1,12 +1,13 @@
 import shutil
+from functools import partial
 from pathlib import Path
 
 import yaml
 from dotenv import dotenv_values
 from pydantic import BaseModel
-from rich.console import Console
-from rich.prompt import Prompt
+from rich.prompt import Confirm, Prompt
 
+from aptivi.cli.console import console, console_file_header
 from aptivi.core.config.schemas import (
     ApplicationConfig,
     EnvironmentSettings,
@@ -26,13 +27,11 @@ from aptivi.core.context import (
 )
 from aptivi.core.exceptions import ConfigError
 from aptivi.core.security import write_private_text_file
-from aptivi.domain.init.config import (
+from aptivi.domain.init.builders import (
     build_config,
     build_dotenv,
     build_yaml,
 )
-
-console = Console()
 
 
 def setup_resume(
@@ -48,10 +47,14 @@ def setup_resume(
         ("Résumé (.pdf) path", pdf_path),
         ("Matching résumé (.txt) path", txt_path),
     ):
-        default = str(destination) if destination.is_file() else ""
+        if destination.is_file():
+            label += " (current: configured)"
 
         while True:
-            response = Prompt.ask(label, default=default).strip()
+            response = Prompt.ask(
+                label,
+                console=console,
+            ).strip()
 
             if not response:
                 break
@@ -80,7 +83,6 @@ def setup_resume(
 
 def setup_dotenv(
     path: Path,
-    *,
     interactive: bool = True,
 ) -> None:
     if not interactive and path.exists():
@@ -99,6 +101,11 @@ def setup_dotenv(
         interactive=interactive,
     )
 
+    if interactive:
+        values = EnvironmentSettings.model_validate(values).model_dump(
+            by_alias=True,
+        )
+
     write_private_text_file(
         path,
         build_dotenv(EnvironmentSettings, values),
@@ -108,7 +115,6 @@ def setup_dotenv(
 def setup_yaml(
     path: Path,
     schema: type[BaseModel],
-    *,
     interactive: bool = True,
 ) -> None:
     if not interactive and path.exists():
@@ -134,10 +140,13 @@ def setup_yaml(
             )
 
     values = build_config(
-        schema,
-        existing,
+        schema=schema,
+        existing=existing,
         interactive=interactive,
     )
+
+    if interactive:
+        values = schema.model_validate(values).model_dump(mode="json")
 
     write_private_text_file(
         path,
@@ -151,7 +160,24 @@ def setup_sources(path: Path) -> None:
 
     write_private_text_file(
         path,
-        path.read_text(encoding="utf-8"),
+        SOURCES_TEMPLATE_PATH.read_text(encoding="utf-8"),
+    )
+
+
+def _confirm_reconfiguration(
+    path: Path,
+    interactive: bool = True,
+) -> bool:
+    if not path.exists():
+        return True
+
+    if not interactive:
+        return False
+
+    return Confirm.ask(
+        f"file {path.name} already exists. Reconfigure?",
+        default=False,
+        console=console,
     )
 
 
@@ -167,19 +193,18 @@ def run_init(
     interactive: bool = True
 ) -> None:
     initialize_directories()
-    setup_sources(
-        src_path,
-        interactive,
-    )
+    setup_sources(src_path)
 
-    console.rule("Environment")
-    setup_dotenv(
-        DOTENV_PATH,
-        interactive,
-    )
+    console_file_header("Environment settings")
+
+    if _confirm_reconfiguration(env_path, interactive):
+        setup_dotenv(
+            env_path,
+            interactive,
+        )
 
     if interactive:
-        console.rule("Résumé")
+        console_file_header("Résumé")
         setup_resume(
             resume_pdf_path,
             resume_txt_path,
@@ -190,11 +215,13 @@ def run_init(
         ("Vacancy configuration", vacancy_path, VacancyConfig),
         ("Application configuration", application_path, ApplicationConfig),
     ):
-        console.rule(title)
-        setup_yaml(
-            path,
-            schema,
-            interactive=interactive,
-        )
+        console_file_header(title)
 
-    console.print("[green]Configuration initialized.[/green]")
+        if _confirm_reconfiguration(path, interactive):
+            setup_yaml(
+                path,
+                schema,
+                interactive,
+            )
+
+    console.print("[green]Configuration completed.[/green]")

@@ -1,11 +1,30 @@
+import csv
 import json
 from types import UnionType
 from typing import Any, Union, get_args, get_origin
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic.fields import FieldInfo
-from rich.prompt import Prompt
+from rich.prompt import Confirm, Prompt
+
+from aptivi.cli.console import console, console_section_header
+
+
+class ConfigDumper(yaml.SafeDumper):
+    """
+    The subclass enforces indentation of block sequences relative to their parent mappings.
+
+    PyYAML's `indent` parameter controls indentation width but does not prevent indentless
+    sequences. Override `increase_indent()` disables that behaviour and maintain a consistent
+    visual hierarchy in generated configuration files.
+    """
+    def increase_indent(
+        self,
+        flow: bool = False,
+        indentless: bool = False,
+    ) -> None:
+        super().increase_indent(flow, indentless=False)
 
 
 def get_nested_model_type(
@@ -46,9 +65,6 @@ def get_schema_defaults(
         if isinstance(value, BaseModel):
             value = value.model_dump(by_alias=by_alias)
 
-        elif value is None and (model := get_nested_model_type(field.annotation)):
-            value = get_schema_defaults(model, by_alias=by_alias)
-
         values[key] = value
 
     return values
@@ -61,9 +77,21 @@ def parse_input(text: str, annotation: Any) -> Any:
     ):
         return text
 
+    if get_origin(annotation) is list:
+        if text.lstrip().startswith("["):
+            return json.loads(text)
+
+        return [
+            value.strip()
+            for value in next(csv.reader(
+                [text],
+                skipinitialspace=True,
+                strict=True,
+            ))
+        ]
+
     try:
         return json.loads(text)
-
     except json.JSONDecodeError:
         return text
 
@@ -72,6 +100,8 @@ def prompt_field(
     name: str,
     field: FieldInfo,
     default: Any,
+    *,
+    from_existing: bool = False,
 ) -> Any:
     label = field.description or name.replace("_", " ").capitalize()
     required = field.is_required() and default is None
@@ -86,10 +116,13 @@ def prompt_field(
             if sensitive
             else json.dumps(default, ensure_ascii=False)
         )
-        label += f" (default: {display})"
+        value_label = "current" if from_existing else "default"
+        label += f" ({value_label}: {display})"
 
     elif required:
         label += " (required)"
+
+    adapter = TypeAdapter(field.rebuild_annotation())
 
     while True:
         response = Prompt.ask(
@@ -97,18 +130,24 @@ def prompt_field(
             password=sensitive,
             default="",
             show_default=False,
+            console=console,
         )
 
-        if response.strip():
-            value = parse_input(response, field.annotation)
+        try:
+            value = (
+                parse_input(response, field.annotation)
+                if response.strip()
+                else default
+            )
 
-            if not required or value is not None:
-                return value
+            return adapter.validate_python(value, strict=True)
 
-        elif not required:
-            return default
+        except ValidationError as exc:
+            for error in exc.errors(include_input=False):
+                print(error["msg"])
 
-        print("A value is required.")
+        except (ValueError, csv.Error):
+            print("Invalid input format.")
 
 
 def build_config(
@@ -120,32 +159,66 @@ def build_config(
     interactive: bool = True,
 ) -> dict:
     existing = existing or {}
+
     defaults = (
         get_schema_defaults(schema, by_alias=by_alias)
         if defaults is None
         else defaults
     )
-    values = defaults | existing
+
+    values = {
+        key: existing.get(key, default)
+        for key, default in defaults.items()
+    }
 
     for name, field in schema.model_fields.items():
-        key = (field.serialization_alias or name) if by_alias else name
+        key = (
+            (field.serialization_alias or name)
+            if by_alias else name
+        )
 
         model = get_nested_model_type(field.annotation)
         value = values[key]
 
-        if model and isinstance(defaults[key], dict):
-            if value is None or isinstance(value, dict):
-                values[key] = build_config(
-                    model,
-                    existing.get(key),
-                    defaults=defaults[key],
-                    by_alias=by_alias,
-                    interactive=interactive,
+        if model is not None:
+            if interactive:
+                console_section_header(
+                    field.description
+                    or name.replace("_", " ").capitalize()
                 )
+
+            nullable = type(None) in get_args(field.annotation)
+
+            if nullable and interactive:
+                if not Confirm.ask(
+                    f"Configure {key.replace('_', ' ')}?",
+                    default=value is not None,
+                    console=console,
+                ):
+                    values[key] = None
+                    continue
+
+                if value is None:
+                    value = {}
+
+            if value is None and nullable:
+                continue
+
+            values[key] = build_config(
+                model,
+                value,
+                by_alias=by_alias,
+                interactive=interactive,
+            )
             continue
 
         if interactive:
-            values[key] = prompt_field(name, field, value)
+            values[key] = prompt_field(
+                name,
+                field,
+                value,
+                from_existing=key in existing,
+            )
 
     return values
 
@@ -215,10 +288,12 @@ def build_yaml(
             )
 
         else:
-            content = yaml.safe_dump(
+            content = yaml.dump(
                 {name: value},
+                Dumper=ConfigDumper,
                 sort_keys=False,
                 allow_unicode=True,
+                indent=2,
             )
 
             lines.extend(

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Annotated
 
 import typer
 from rich import get_console
@@ -9,12 +8,9 @@ from rich.logging import RichHandler
 
 from aptivi import __version__
 from aptivi.cli.options import (
-    AgentBackend,
-    AgentModel,
     ApplicationDryRun,
-    ApplicationLimit,
+    ApplyURL,
     CheckBoards,
-    Continuous,
     DiscoverySources,
     Headless,
     MinimumFitScore,
@@ -23,7 +19,6 @@ from aptivi.cli.options import (
     SavePage,
     ShowLog,
     ShowSources,
-    TargetURL,
     Workers,
 )
 from aptivi.domain.apply.services import run_apply
@@ -119,55 +114,21 @@ def score() -> None:
 
 @app.command()
 def apply(
-    limit: ApplicationLimit = None,
     workers: Workers = 1,
     min_score: MinimumFitScore = 7,
-    model: AgentModel = None,
-    agent: AgentBackend = "auto",
-    continuous: Continuous = False,
     dry_run: ApplicationDryRun = False,
     headless: Headless = False,
     show_log: ShowLog = False,
-    url: TargetURL = None,
+    url: ApplyURL = None,
     save_page: SavePage = False,
-    # TODO: review options below
-    export_prompt: Annotated[bool, typer.Option(
-        "--export-prompt",
-        help="Export the assembled prompt with known credentials redacted.",
-    )] = False,
-    mark_applied: Annotated[str | None, typer.Option(
-        "--mark-applied",
-        help="Manually mark a job URL as applied.",
-    )] = None,
-    mark_failed: Annotated[str | None, typer.Option(
-        "--mark-failed",
-        help="Manually mark a job URL as failed.",
-    )] = None,
-    fail_reason: Annotated[str | None, typer.Option(
-        "--fail-reason",
-        help="Reason for --mark-failed.",
-    )] = None,
-    reset_failed: Annotated[bool, typer.Option(
-        "--reset-failed",
-        help="Reset all failed jobs for retry.",
-    )] = False,
 ) -> None:
     run_apply(
-        limit=limit,
         workers=workers,
         min_score=min_score,
-        model=model,
-        agent=agent,
-        continuous=continuous,
         dry_run=dry_run,
         headless=headless,
         show_log=show_log,
         url=url,
-        export_prompt=export_prompt,
-        mark_applied=mark_applied,
-        mark_failed=mark_failed,
-        fail_reason=fail_reason,
-        reset_failed=reset_failed,
         save_page=save_page,
     )
 

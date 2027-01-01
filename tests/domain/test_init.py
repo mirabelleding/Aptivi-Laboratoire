@@ -148,7 +148,7 @@ def test_required_prompt_rejects_blank_input(monkeypatch):
     prompt = Mock(side_effect=["", "   ", "Example Applicant"])
     monkeypatch.setattr(config.Prompt, "ask", prompt)
 
-    result = config.prompt_field(
+    result = config.cli_prompt(
         "name", _Contact.model_fields["name"], None,
     )
 
@@ -170,7 +170,7 @@ def test_prompt_preserves_default(
     prompt = Mock(return_value="")
     monkeypatch.setattr(config.Prompt, "ask", prompt)
 
-    result = config.prompt_field(
+    result = config.cli_prompt(
         name, _Settings.model_fields[name], default,
     )
 
@@ -183,7 +183,7 @@ def test_credential_prompt_hides_existing_secret(monkeypatch):
     prompt = Mock(return_value="")
     monkeypatch.setattr(config.Prompt, "ask", prompt)
 
-    result = config.prompt_field(
+    result = config.cli_prompt(
         "llm_api_key",
         EnvironmentSettings.model_fields["llm_api_key"],
         secret,
@@ -246,7 +246,7 @@ def test_required_prompt_rejects_json_null(monkeypatch):
     prompt = Mock(side_effect=["null", "0"])
     monkeypatch.setattr(config.Prompt, "ask", prompt)
 
-    assert config.prompt_field(
+    assert config.cli_prompt(
         "amount", _Required.model_fields["amount"], None,
     ) == 0
     assert prompt.call_count == 2
