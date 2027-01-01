@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 from typing import Annotated, Any, Literal, Self, get_args
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from jobspy.model import Site
 from pydantic import (
@@ -444,7 +445,20 @@ class EnvironmentSettings(_Model):
         default=None,
         description="Path to a custom TLS CA certificate bundle",
     )
+    timezone: str = Field(
+        default="UTC",
+        description="Used for records timestamps; follows IANA timezone name format (e.g. 'UTC')",
+    )
 
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError("Invalid IANA timezone name") from exc
+
+        return value
 
 # ---- Application ----
 class ApplicationAgentSettings(_Model):

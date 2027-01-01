@@ -17,8 +17,8 @@ from aptivi.core.context import (
     APPLICATION_CONFIG_PATH,
     DOTENV_PATH,
     PROFILE_PATH,
-    RESUME_TXT_PATH,
     RESUME_PDF_PATH,
+    RESUME_TXT_PATH,
     SOURCES_CONFIG_PATH,
     SOURCES_TEMPLATE_PATH,
     VACANCY_CONFIG_PATH,
@@ -35,15 +35,18 @@ from aptivi.domain.init.config import (
 console = Console()
 
 
-def setup_resume() -> None:
+def setup_resume(
+    pdf_path: Path,
+    txt_path: Path,
+) -> None:
     console.print(
         "Supply a résumé PDF for application uploads and "
         "its matching text version for LLM context."
     )
 
     for label, destination in (
-        ("Résumé (.pdf) path", RESUME_PDF_PATH),
-        ("Matching résumé (.txt) path", RESUME_TXT_PATH),
+        ("Résumé (.pdf) path", pdf_path),
+        ("Matching résumé (.txt) path", txt_path),
     ):
         default = str(destination) if destination.is_file() else ""
 
@@ -75,13 +78,17 @@ def setup_resume() -> None:
             break
 
 
-def setup_dotenv(*, interactive: bool = True) -> None:
-    if not interactive and DOTENV_PATH.exists():
+def setup_dotenv(
+    path: Path,
+    *,
+    interactive: bool = True,
+) -> None:
+    if not interactive and path.exists():
         return
 
     existing = (
-        dotenv_values(DOTENV_PATH, interpolate=False)
-        if DOTENV_PATH.exists()
+        dotenv_values(path, interpolate=False)
+        if path.exists()
         else {}
     )
 
@@ -93,7 +100,7 @@ def setup_dotenv(*, interactive: bool = True) -> None:
     )
 
     write_private_text_file(
-        DOTENV_PATH,
+        path,
         build_dotenv(EnvironmentSettings, values),
     )
 
@@ -138,31 +145,50 @@ def setup_yaml(
     )
 
 
-def setup_sources() -> None:
-    if SOURCES_CONFIG_PATH.exists():
+def setup_sources(path: Path) -> None:
+    if path.exists():
         return
 
     write_private_text_file(
-        SOURCES_CONFIG_PATH,
-        SOURCES_TEMPLATE_PATH.read_text(encoding="utf-8"),
+        path,
+        path.read_text(encoding="utf-8"),
     )
 
 
-def run_init(*, interactive: bool = True) -> None:
+def run_init(
+    *,
+    src_path: Path = SOURCES_CONFIG_PATH,
+    env_path: Path = DOTENV_PATH,
+    resume_pdf_path: Path = RESUME_PDF_PATH,
+    resume_txt_path: Path = RESUME_TXT_PATH,
+    profile_path: Path = PROFILE_PATH,
+    vacancy_path: Path = VACANCY_CONFIG_PATH,
+    application_path: Path = APPLICATION_CONFIG_PATH,
+    interactive: bool = True
+) -> None:
     initialize_directories()
-    setup_sources()
+    setup_sources(
+        src_path,
+        interactive,
+    )
 
     console.rule("Environment")
-    setup_dotenv(interactive=interactive)
+    setup_dotenv(
+        DOTENV_PATH,
+        interactive,
+    )
 
     if interactive:
         console.rule("Résumé")
-        setup_resume()
+        setup_resume(
+            resume_pdf_path,
+            resume_txt_path,
+        )
 
     for title, path, schema in (
-        ("Applicant profile", PROFILE_PATH, ProfileConfig),
-        ("Vacancy configuration", VACANCY_CONFIG_PATH, VacancyConfig),
-        ("Application configuration", APPLICATION_CONFIG_PATH, ApplicationConfig),
+        ("Applicant profile", profile_path, ProfileConfig),
+        ("Vacancy configuration", vacancy_path, VacancyConfig),
+        ("Application configuration", application_path, ApplicationConfig),
     ):
         console.rule(title)
         setup_yaml(

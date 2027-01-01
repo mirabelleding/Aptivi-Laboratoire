@@ -4,7 +4,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     CreateView,
-    Float,
+    DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -27,56 +27,20 @@ jobs = Table(
     "jobs",
     jobs_metadata,
     Column("job_id", Integer, primary_key=True),
-    Column("url", Text, nullable=False, unique=True),
-    Column("title", Text),
-    Column("compensation", Text),
-    Column("description", Text),
-    Column("location", Text),
-    Column("site", Text),
     Column("employer", Text),
-    Column("strategy", Text),
-    Column("discovered_at", Text),
-    Column("ats_provider", Text),
-    Column("ats_board", Text),
-    Column("ats_job_key", Text),
-    Column("posted_at", Text),
-    Column("source_updated_at", Text),
-    Column("last_seen_at", Text),
-    Column("last_checked_at", Text),
-    Column("closed_at", Text),
-    Column("source_content_hash", Text),
-    Column("is_active", Integer, nullable=False, server_default="1"),
-    Column(
-        "ats_missing_count",
-        Integer,
-        nullable=False,
-        server_default="0",
-    ),
-    CheckConstraint("is_active IN (0, 1)"),
-    CheckConstraint("ats_missing_count >= 0"),
+    Column("title", Text),
+    Column("location", Text),
+    Column("description", Text),
+    Column("compensation", Text),
+    Column("site", Text),
+    Column("url", Text, nullable=False, unique=True),
+    Column("apply_url", Text, unique=True),
+    Column("discovered_at", DateTime(timezone=True), nullable=False),
+    Column("posted_at", DateTime(timezone=True)),
+    Column("posting_id", Text),
     sqlite_autoincrement=True,
 )
 
-enrichment = Table(
-    "enrichment",
-    jobs_metadata,
-    Column(
-        "job_id",
-        Integer,
-        ForeignKey("jobs.job_id", ondelete="CASCADE"),
-        primary_key=True,
-    ),
-    Column(
-        "description_complete",
-        Integer,
-        nullable=False,
-        server_default="0",
-    ),
-    Column("detail_status", Text),
-    Column("application_url", Text),
-    Column("detail_scraped_at", Text),
-    Column("detail_error", Text),
-)
 
 scores = Table(
     "scores",
@@ -90,7 +54,15 @@ scores = Table(
     Column("suitability_score", Integer),
     Column("desirability_score", Integer),
     Column("score_reasoning", Text),
-    Column("scored_at", Text),
+    Column("scored_at", DateTime(timezone=True)),
+    CheckConstraint(
+        "suitability_score BETWEEN 0 AND 10",
+        name="ck_suitability_score",
+    ),
+    CheckConstraint(
+        "desirability_score BETWEEN 0 AND 10",
+        name="ck_desirability_score",
+    ),
 )
 
 applications = Table(
@@ -119,71 +91,10 @@ applications = Table(
     CheckConstraint("apply_attempts >= 0"),
 )
 
-job_sources = Table(
-    "job_sources",
-    jobs_metadata,
-    Column("source_url", Text, primary_key=True),
-    Column(
-        "job_id",
-        Integer,
-        ForeignKey("jobs.job_id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    ),
-    Column("site", Text),
-    Column("employer", Text),
-    Column("strategy", Text),
-    Column("source_key", Text, index=True),
-    Column("application_url", Text),
-    Column("application_key", Text, index=True),
-    Column("first_seen_at", Text),
-    Column("last_seen_at", Text),
-    Column("merged_state", JSON),
-)
 
-identity_holds = Table(
-    "identity_holds",
-    jobs_metadata,
-    Column("source_url", Text, primary_key=True),
-    Column("record", JSON, nullable=False),
-    Column("reason", Text, nullable=False),
-    Column("first_held_at", Text),
-    Column("last_attempted_at", Text),
-)
-
-ats_board_health = Table(
-    "ats_board_health",
-    jobs_metadata,
-    Column("provider", Text, primary_key=True),
-    Column("board", Text, primary_key=True),
-    Column("company", Text),
-    Column("last_checked_at", Text, nullable=False),
-    Column("last_success_at", Text),
-    Column("status", Text, nullable=False),
-    Column(
-        "consecutive_failures",
-        Integer,
-        nullable=False,
-        server_default="0",
-    ),
-    Column("postings", Integer),
-    Column("error", Text),
-)
-
-workday_detail_cache = Table(
-    "workday_detail_cache",
-    jobs_metadata,
-    Column("identity", Text, primary_key=True),
-    Column("signature", Text, nullable=False),
-    Column("fetched_at", Float, nullable=False),
-    Column("detail", Text, nullable=False),
-)
-
-# Shared projection over the four job tables.
 job_state = (
     select(
         jobs,
-        *[c for c in enrichment.c if c.name != "job_id"],
         *[c for c in scores.c if c.name != "job_id"],
         *[
             c for c in applications.c
@@ -192,7 +103,6 @@ job_state = (
         func.coalesce(applications.c.apply_attempts, 0)
         .label("apply_attempts"),
     )
-    .outerjoin(enrichment, jobs.c.job_id == enrichment.c.job_id)
     .outerjoin(scores, jobs.c.job_id == scores.c.job_id)
     .outerjoin(applications, jobs.c.job_id == applications.c.job_id)
     .subquery("job_state")
@@ -202,19 +112,16 @@ job_state = (
 
 memory_metadata = MetaData()
 
-# Preserve SQLite primary key declarations that omit an explicit NOT NULL.
-
 reflections = Table(
     "reflections",
     memory_metadata,
-    Column("id", Integer, primary_key=True, nullable=True),
+    Column("id", Integer, primary_key=True),
     Column("outcome", Text, nullable=False),
     Column("payload", Text, nullable=False),
     Column(
         "created_at",
-        Text,
+        DateTime(timezone=True),
         nullable=False,
-        server_default=text("CURRENT_TIMESTAMP"),
     ),
 )
 
