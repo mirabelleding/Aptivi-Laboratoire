@@ -6,6 +6,7 @@ from contextlib import suppress
 import typer
 from rich import get_console
 from rich.logging import RichHandler
+from rich.prompt import Confirm
 from rich.text import Text
 
 from aptivi import __version__
@@ -23,7 +24,7 @@ from aptivi.cli.options import (
     Workers,
 )
 
-from .cli.console import console, console_command_header, console_menu
+from .cli.console import console, console_command_header, console_menu, console_success_msg
 from .core.context import APP_DIR
 from .domain.config.service import run_config
 
@@ -83,7 +84,7 @@ def root_callback(
 def config() -> None:
     console_command_header(
         'Configuration',
-        'Configure applicant information, vacancy preferences,\n'
+        '⚙\ufe0e Configure applicant information, vacancy preferences,\n'
         'application settings and environment variables.',
     )
 
@@ -105,12 +106,27 @@ def config() -> None:
             ('export ', 'syntax.keyword'),
             ('APTIVI_DIR', 'syntax.variable'),
             ('=', 'syntax.operator'),
-            ('/path/to/dir', 'syntax.path'),
+            ('/path/to/dir', 'path'),
             '\n',
         )
     )
 
-    run_config(interactive=selection == 0)
+    if not Confirm.ask(
+        'Continue?',
+        default=True,
+        console=console,
+    ):
+        return
+
+    interactive = selection == 0
+
+    run_config(interactive=interactive)
+
+    console_success_msg(
+        'Configuration completed.'
+        if interactive
+        else 'Configuration templates generated.'
+    )
 
 
 @app.command()

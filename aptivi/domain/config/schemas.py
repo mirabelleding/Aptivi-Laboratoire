@@ -175,10 +175,11 @@ class JobSpySettings(_Model):
 
 
 class LLMSettings(_Model):
-    provider: NonEmpty
-    model: NonEmpty
-    url: str | None = Field(
-        description='Base URL for a custom LLM endpoint',
+    provider: NonBlank
+    model: NonBlank
+    url: NonBlank | None = Field(
+        default=None,
+        description='Custom LLM endpoint URL',
     )
 
 
@@ -213,7 +214,6 @@ class SourcesSettings(_Model):
 
 class VacancyConfig(_Model):
     llm: LLMSettings = Field(
-        default_factory=LLMSettings,
         description='LLM configuration for vacancy acquisition and scoring',
     )
 
@@ -434,6 +434,7 @@ class ProfileConfig(_Model):
     )
 
     portal_credentials: PortalCredentials | None = Field(
+        default=None,
         description=(
             'Credentials used by the application agent for '
             'recruitment portal registration and sign-in'

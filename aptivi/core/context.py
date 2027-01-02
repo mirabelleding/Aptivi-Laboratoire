@@ -6,8 +6,8 @@ from dotenv import load_dotenv
 from .security import ensure_private_directory
 
 PACKAGE_DIR = Path(__file__).resolve().parents[1]
-PACKAGE_CONFIG_DIR = PACKAGE_DIR / 'core' / 'config'
-SOURCES_TEMPLATE_PATH = PACKAGE_CONFIG_DIR / 'sources.yaml'
+PACKAGE_SOURCES_DIR = PACKAGE_DIR / 'domain' / 'acquire' / 'sites'
+SOURCES_TEMPLATE_PATH = PACKAGE_SOURCES_DIR / 'sources.yaml'
 
 APP_DIR = Path(
     os.environ.get('APTIVI_DIR') or Path.home() / '.aptivi',

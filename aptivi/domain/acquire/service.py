@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 import polars as pl
 
-from aptivi.core.config.schemas import VacancyConfig
+from aptivi.domain.config.schemas import VacancyConfig
 
 from .transformations import JOB_COLS
 from .types import SourceConfig

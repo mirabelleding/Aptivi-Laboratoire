@@ -7,6 +7,7 @@ import yaml
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic.fields import FieldInfo
 from rich.prompt import Confirm, Prompt
+from rich.text import Text
 
 from aptivi.cli.console import console, console_config_section_header
 
@@ -110,7 +111,9 @@ def prompt_field(
     *,
     from_existing: bool = False,
 ) -> Any:
-    label = field.description or name.replace('_', ' ').capitalize()
+    label = Text(
+        field.description or name.replace('_', ' ').capitalize()
+    )
 
     required = (
         field.is_required()
@@ -134,10 +137,14 @@ def prompt_field(
         )
         value_label = 'current' if from_existing else 'default'
 
-        label += f' ({value_label}: {display})'
+        label += Text.assemble(
+            f' ({value_label}: ',
+            (display, f'prompt.{value_label}'),
+            ')',
+        )
 
     elif required:
-        label += ' (required)'
+        label.append(' (required)', style='prompt.required')
 
     adapter = TypeAdapter(field.rebuild_annotation())
 
@@ -161,10 +168,14 @@ def prompt_field(
 
         except ValidationError as exc:
             for error in exc.errors(include_input=False):
-                print(error['msg'])
+                console.print(
+                    Text(error['msg'], style='warning')
+                )
 
         except (ValueError, csv.Error):
-            print('Invalid input format.')
+            console.print(
+                Text('Invalid input format.', style='warning')
+            )
 
 
 def build_config(

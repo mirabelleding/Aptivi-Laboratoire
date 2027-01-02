@@ -5,6 +5,7 @@ import yaml
 from dotenv import dotenv_values
 from pydantic import BaseModel
 from rich.prompt import Confirm, Prompt
+from rich.text import Text
 
 from aptivi.cli.console import console, console_config_file_header
 from aptivi.core.context import (
@@ -48,7 +49,15 @@ def setup_resume(
         ('Matching résumé (.txt) path', txt_path),
     ):
         configured = destination.is_file()
-        label += ' (current: configured)' if configured else ' (required)'
+
+        label = Text.assemble(
+            label,
+            (
+                (' (current: configured)', 'prompt.current')
+                if configured
+                else (' (required)', 'prompt.required')
+            ),
+        )
 
         while True:
             response = Prompt.ask(
@@ -194,41 +203,26 @@ def run_config(
     interactive: bool = True
 ) -> None:
 
-    console.print(
-        'Configure applicant information, vacancy preferences,\n'
-        'application settings and environment variables.\n'
-    )
-
     initialize_directories()
     setup_sources(src_path)
 
-    console_config_file_header('Environment settings')
+    if interactive:
+        console_config_file_header('Environment settings')
 
     if _confirm_reconfiguration(env_path, interactive):
-        setup_dotenv(
-            env_path,
-            interactive,
-        )
+        setup_dotenv(env_path, interactive)
 
     if interactive:
         console_config_file_header('Résumé')
-        setup_resume(
-            resume_pdf_path,
-            resume_txt_path,
-        )
+        setup_resume(resume_pdf_path, resume_txt_path)
 
     for title, path, schema in (
         ('Applicant profile', profile_path, ProfileConfig),
         ('Vacancy configuration', vacancy_path, VacancyConfig),
         ('Application configuration', application_path, ApplicationConfig),
     ):
-        console_config_file_header(title)
+        if interactive:
+            console_config_file_header(title)
 
         if _confirm_reconfiguration(path, interactive):
-            setup_yaml(
-                path,
-                schema,
-                interactive,
-            )
-
-    console.print('[green]Configuration completed.[/green]')
+            setup_yaml(path, schema, interactive)

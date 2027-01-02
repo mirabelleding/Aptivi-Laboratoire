@@ -14,30 +14,41 @@ CLI_PALETTE = {
 
     # Configuration
     'config.file': 'bold #A584E7',
-    'config.section': '#A7A8BA',
+    'config.section': "#9884BF",
 
     # Navigation
     'menu.selected': 'bold #FF87AF',
     'menu.key': 'bold #94DBFF',
-    'menu.hint': '#A7A8BA',
+    'menu.hint': '#BABABA',
 
     # Syntax
     'syntax.keyword': 'bold #F0A6CA',
     'syntax.variable': '#C3A5FF',
     'syntax.operator': '#E6E6E6',
-    'syntax.path': '#94DBFF',
 
     # Prompts
     'prompt.choices': 'bold #FF87AF',
     'prompt.default': '#94DBFF',
-    'prompt.current': '#86DFCF',
+    'prompt.current': "#95C1B9",
     'prompt.required': '#FFB98E',
 
     # General
     'path': "#B6D5E4",
-    'warning': '#FF9785',
-    'success': 'bold #6FE28C',
+    'warning': "#EF4F33",
+    'success': "bold #8BC892",
     'text': '#E6E6E6',
+}
+
+CLI_ICONS = {
+    # Configuration
+    'config.file': '⚙️',
+
+    # Execution status
+    'success': '✨',
+
+    # Navigation
+    'selected': '❯',
+    'navigate': '↑↓',
 }
 
 GRADIENT = (
@@ -63,7 +74,7 @@ for name, style in CLI_PALETTE.items():
     except StyleSyntaxError:
         print(name, repr(style))
 
-console = Console(theme=Theme(CLI_PALETTE), style='text')
+console = Console(theme=Theme(CLI_PALETTE))
 
 
 def gradient_text(text: str) -> Text:
@@ -82,6 +93,25 @@ def gradient_text(text: str) -> Text:
     )
 
 
+def console_command_header(
+    title: str,
+    description: str,
+) -> None:
+    content = Text.assemble(
+        gradient_text(f'APTIVI  /  {title}'),
+        '\n\n',
+        description,
+    )
+
+    console.print(
+        Panel(
+            content,
+            border_style='header.border',
+            padding=(0, 2),
+        )
+    )
+
+
 def console_menu(options: tuple[str, ...]) -> int | None:
     if not options:
         return None
@@ -90,7 +120,7 @@ def console_menu(options: tuple[str, ...]) -> int | None:
 
     hints = Text.assemble(
         '\n  ',
-        ('↑ ↓', 'menu.key'),
+        (CLI_ICONS['navigate'], 'menu.key'),
         (' Navigate    ', 'menu.hint'),
         ('Enter', 'menu.key'),
         (' Select    ', 'menu.hint'),
@@ -109,7 +139,7 @@ def console_menu(options: tuple[str, ...]) -> int | None:
             for index, option in enumerate(options):
                 if index == selected:
                     menu.append(
-                        f'  ❯ {option}\n',
+                        f"  {CLI_ICONS['selected']} {option}\n",
                         style='menu.selected',
                     )
                 else:
@@ -134,7 +164,10 @@ def console_menu(options: tuple[str, ...]) -> int | None:
 
 def console_config_file_header(title: str) -> None:
     console.rule(
-        Text(title, style='config.file'),
+        Text(
+            f"{CLI_ICONS['config.file']}  {title}",
+            style='config.file',
+        ),
         style='config.file',
         characters='═',
     )
@@ -152,20 +185,8 @@ def console_config_section_header(title: str) -> None:
     )
 
 
-def console_command_header(
-    title: str,
-    description: str,
-) -> None:
-    content = Text.assemble(
-        gradient_text(f'APTIVI  /  {title}'),
-        '\n\n',
-        description,
-    )
-
+def console_success_msg(message: str) -> None:
     console.print(
-        Panel(
-            content,
-            border_style='header.border',
-            padding=(0, 2),
-        )
+        f"{CLI_ICONS['success']} {message}",
+        style='success',
     )
