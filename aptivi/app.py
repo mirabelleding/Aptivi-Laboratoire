@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import logging
+from contextlib import suppress
 
 import typer
 from rich import get_console
 from rich.logging import RichHandler
+from rich.text import Text
 
 from aptivi import __version__
 from aptivi.cli.options import (
@@ -14,34 +16,42 @@ from aptivi.cli.options import (
     DiscoverySources,
     Headless,
     MinimumFitScore,
-    NonInteractive,
     OpenHTML,
     SavePage,
     ShowLog,
     ShowSources,
     Workers,
 )
-from aptivi.domain.apply.services import run_apply
-from aptivi.domain.check.services import run_check
-from aptivi.domain.dashboard.services import run_dashboard
-from aptivi.domain.init.services import run_init
-from aptivi.domain.knowledge.services import run_knowledge
-from aptivi.domain.pipeline.services import pipe, run_acquire, run_score
+
+from .cli.console import console, console_command_header, console_menu
+from .core.context import APP_DIR
+from .domain.config.service import run_config
 
 app = typer.Typer(
-    name="aptivi",
+    name='aptivi',
     no_args_is_help=True,
     help=(
-        "Agentic automation framework for vacancy acquisition, "
-        "evaluation and application execution."
+        'Agentic automation framework for vacancy acquisition, '
+        'evaluation and application execution.'
     ),
-    context_settings={"help_option_names": ["-h", "--help"]},
+    context_settings={'help_option_names': ['-h', '--help']},
 )
+
+
+with suppress(ImportError): # tmp refactoring
+    from aptivi.domain.apply.service import run_apply
+    from aptivi.domain.check.service import run_check
+    from aptivi.domain.dashboard.service import run_dashboard
+    from aptivi.domain.knowledge.service import run_knowledge
+    from aptivi.domain.pipeline.services import pipe, run_acquire, run_score
+    app.command('pipe')(pipe)
+    app.command('acquire')(run_acquire)
+    app.command('score')(run_score)
 
 
 def _version_callback(value: bool) -> None:
     if value:
-        typer.echo(f"aptivi {__version__}")
+        typer.echo(f'aptivi {__version__}')
         raise typer.Exit()
 
 
@@ -49,26 +59,58 @@ def _version_callback(value: bool) -> None:
 def root_callback(
     version: bool = typer.Option(
         False,
-        "--version",
-        "-V",
-        help="Show Aptivi version",
+        '--version',
+        '-v',
+        help='Display installed Aptivi version',
         callback=_version_callback,
         is_eager=True,
     ),
 ) -> None:
     logging.basicConfig(
         level=logging.INFO,
-        format="%(message)s",
-        datefmt="%H:%M:%S",
+        format='%(message)s',
+        datefmt='%H:%M:%S',
         handlers=[RichHandler(console=get_console())],
     )
 
 
-@app.command()
-def init(
-    non_interactive: NonInteractive = False,
-) -> None:
-    run_init(interactive=not non_interactive)
+@app.command(
+    help=(
+        'Create or update configuration files interactively, '
+        'or generate templates for manual editing.'
+    ),
+)
+def config() -> None:
+    console_command_header(
+        'Configuration',
+        'Configure applicant information, vacancy preferences,\n'
+        'application settings and environment variables.',
+    )
+
+    selection = console_menu((
+        'Start interactive configuration',
+        'Generate configuration templates',
+    ))
+
+    if selection is None:
+        return
+
+    console.print(
+        Text.assemble(
+            'Configuration files will be saved under ',
+            (str(APP_DIR), 'path'),
+            '\n\n',
+            ('To use a different directory, run:\n', 'menu.hint'),
+            '\n    ',
+            ('export ', 'syntax.keyword'),
+            ('APTIVI_DIR', 'syntax.variable'),
+            ('=', 'syntax.operator'),
+            ('/path/to/dir', 'syntax.path'),
+            '\n',
+        )
+    )
+
+    run_config(interactive=selection == 0)
 
 
 @app.command()
@@ -131,14 +173,3 @@ def apply(
         url=url,
         save_page=save_page,
     )
-
-
-app.command(
-    "pipe",
-    context_settings={
-        "allow_extra_args": True,
-        "ignore_unknown_options": True,
-        "allow_interspersed_args": False,
-    },
-    add_help_option=False,
-)(pipe)

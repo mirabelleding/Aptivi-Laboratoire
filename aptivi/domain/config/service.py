@@ -6,13 +6,7 @@ from dotenv import dotenv_values
 from pydantic import BaseModel
 from rich.prompt import Confirm, Prompt
 
-from aptivi.cli.console import console, console_file_header
-from aptivi.core.config.schemas import (
-    ApplicationConfig,
-    EnvironmentSettings,
-    ProfileConfig,
-    VacancyConfig,
-)
+from aptivi.cli.console import console, console_config_file_header
 from aptivi.core.context import (
     APPLICATION_CONFIG_PATH,
     DOTENV_PATH,
@@ -26,10 +20,17 @@ from aptivi.core.context import (
 )
 from aptivi.core.exceptions import ConfigError
 from aptivi.core.security import write_private_text_file
-from aptivi.domain.init.builders import (
+from aptivi.domain.config.builders import (
     build_config,
     build_dotenv,
     build_yaml,
+)
+
+from .schemas import (
+    ApplicationConfig,
+    EnvironmentSettings,
+    ProfileConfig,
+    VacancyConfig,
 )
 
 
@@ -181,7 +182,7 @@ def _confirm_reconfiguration(
     )
 
 
-def run_init(
+def run_config(
     *,
     src_path: Path = SOURCES_CONFIG_PATH,
     env_path: Path = DOTENV_PATH,
@@ -192,10 +193,16 @@ def run_init(
     application_path: Path = APPLICATION_CONFIG_PATH,
     interactive: bool = True
 ) -> None:
+
+    console.print(
+        'Configure applicant information, vacancy preferences,\n'
+        'application settings and environment variables.\n'
+    )
+
     initialize_directories()
     setup_sources(src_path)
 
-    console_file_header('Environment settings')
+    console_config_file_header('Environment settings')
 
     if _confirm_reconfiguration(env_path, interactive):
         setup_dotenv(
@@ -204,7 +211,7 @@ def run_init(
         )
 
     if interactive:
-        console_file_header('Résumé')
+        console_config_file_header('Résumé')
         setup_resume(
             resume_pdf_path,
             resume_txt_path,
@@ -215,7 +222,7 @@ def run_init(
         ('Vacancy configuration', vacancy_path, VacancyConfig),
         ('Application configuration', application_path, ApplicationConfig),
     ):
-        console_file_header(title)
+        console_config_file_header(title)
 
         if _confirm_reconfiguration(path, interactive):
             setup_yaml(

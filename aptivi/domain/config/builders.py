@@ -1,6 +1,5 @@
 import csv
 import json
-from textwrap import fill, wrap
 from types import UnionType
 from typing import Any, Union, get_args, get_origin
 
@@ -9,7 +8,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic.fields import FieldInfo
 from rich.prompt import Confirm, Prompt
 
-from aptivi.cli.console import console, console_section_header
+from aptivi.cli.console import console, console_config_section_header
 
 
 class ConfigDumper(yaml.SafeDumper):
@@ -200,7 +199,7 @@ def build_config(
 
         if model is not None:
             if interactive:
-                console_section_header(
+                console_config_section_header(
                     field.description
                     or name.replace('_', ' ').capitalize()
                 )

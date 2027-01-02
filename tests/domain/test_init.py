@@ -13,7 +13,7 @@ from aptivi.core.config.schemas import (
     VacancyConfig,
 )
 from aptivi.core.exceptions import ConfigError
-from aptivi.domain.init import config, services
+from aptivi.domain.config import config, services
 from dotenv import dotenv_values
 from pydantic import BaseModel, Field
 

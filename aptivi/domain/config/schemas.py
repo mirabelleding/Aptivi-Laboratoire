@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import math
 from typing import Annotated, Any, Literal, Self
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from jobspy.model import Site
 from pydantic import (
@@ -15,7 +14,7 @@ from pydantic import (
     model_validator,
 )
 
-from ..exceptions import ConfigError
+from aptivi.core.exceptions import ConfigError
 
 JOBSPY_SITES = frozenset(site.value for site in Site)
 
@@ -179,7 +178,6 @@ class LLMSettings(_Model):
     provider: NonEmpty
     model: NonEmpty
     url: str | None = Field(
-        default=None,
         description='Base URL for a custom LLM endpoint',
     )
 
