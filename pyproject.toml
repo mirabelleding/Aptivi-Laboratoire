@@ -45,6 +45,7 @@ dependencies = [
     "sqlalchemy>=2.1,<3",
     "mcp>=2.3,<3",
     "python-jobspy>=1.2,<2",
+    "pyarrow>=27.0.0,<28.0.0",
 ]
 
 [project.optional-dependencies]
@@ -70,7 +71,10 @@ aptivi = "aptivi.app:app"
 
 [project.urls]
 Repository = "https://github.com/mirabelleding/Aptivi-Laboratoire"
+Documentation = "https://mirabelleding.github.io/Aptivi-Laboratoire/"
 Issues = "https://github.com/mirabelleding/Aptivi-Laboratoire/issues"
+Changelog = "https://github.com/mirabelleding/Aptivi-Laboratoire/releases"
+
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -97,3 +101,6 @@ show_missing = true
 skip_covered = true
 skip_empty = true
 precision = 2
+
+[tool.uv]
+add-bounds = "major"
