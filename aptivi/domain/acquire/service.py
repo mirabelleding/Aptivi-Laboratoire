@@ -1,11 +1,16 @@
 import logging
-from urllib.parse import quote
+import re
+from collections.abc import Iterable, Iterator
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
-import httpx
 import polars as pl
 
-from .boards import COLS, BoardConfig
-from .utils import iter_predicates
+from aptivi.core.config.schemas import VacancyConfig
+from aptivi.core.context import TIMEZONE
+
+from .transformations import JOB_COLS
+from .types import SourceConfig
 
 logger = logging.getLogger(__name__)
 
@@ -14,50 +19,116 @@ class AcquisitionManager:
 
     def __init__(
         self,
-        config: BoardConfig,
-        slugs: list[str],
+        config: SourceConfig,
     ) -> None:
-        self.base_url = config.base_url
-        self.params = config.params
-        self.payload_key = config.payload_key
-        self.fields = config.fields
-        self.slugs = slugs
+        self.fields = config.schemas
+        self.retrieve_fn = config.retrieve_fn
         self.transform_fn = config.transform_fn
 
-    def _retrieve_postings(self, slug: str) -> list[dict]:
-        url = self.base_url.format(
-            slug=quote(slug, safe=""),
-        )
-        response = httpx.get(
-            url,
-            params=self.params,
-            timeout=30,
-        )
-        response.raise_for_status()
+    @staticmethod
+    def _normalize_job_types(df: pl.LazyFrame) -> pl.LazyFrame:
+        return df.with_columns(
+            pl.col("employment_type")
+            .str.to_lowercase()
+            .str.replace_all(r"(full|part)[\s_-]+time\b", "${1}time"),
 
-        payload = response.json()
-
-        return (
-            payload[self.payload_key]
-            if self.payload_key else payload
+            pl.col("workplace_type").str.to_lowercase(),
         )
 
-    def _collect_postings(self) -> list[dict]:
-        postings = []
+    @staticmethod
+    def _build_location_predicate(
+        location_accept: Iterable[str],
+        location_remote_accept: Iterable[str],
+    ) -> pl.Expr:
+        local_match, remote_match = (
+            (
+                pl.col("location")
+                .list.eval(
+                    pl.element().str.contains_any(
+                        patterns,
+                        ascii_case_insensitive=True,
+                    )
+                )
+                .list.any()
+                .fill_null(False)
+            )
+            if patterns else pl.lit(False)
+            for patterns in map(
+                list,
+                (location_accept, location_remote_accept),
+            )
+        )
 
-        for slug in self.slugs:
-            try:
-                records = self._retrieve_postings(slug)
-            except httpx.HTTPError as exc:
-                logger.warning("Acquisition failed for %s: %s", slug, exc)
-                continue
+        is_remote = (
+            pl.col("workplace_type")
+            .eq("remote")
+            .fill_null(False)
+        )
 
-            postings.extend(
-                {**record, "employer": slug}
-                for record in records
+        return local_match | (is_remote & remote_match)
+
+    @classmethod
+    def iter_predicates(
+        cls,
+        config: VacancyConfig,
+        timezone: str = TIMEZONE,
+    ) -> Iterator[pl.Expr]:
+
+        if config.location_accept or config.location_remote_accept:
+            yield cls._build_location_predicate(
+                config.location_accept,
+                config.location_remote_accept,
             )
 
-        return postings
+        if config.workplace_types:
+            yield (
+                pl.col("workplace_type")
+                .is_in(config.workplace_types)
+                .fill_null(True)
+            )
+
+        for values, exclude in (
+            (config.employment_types, False),
+            (config.employment_types_exclude, True),
+        ):
+            if values:
+                match = (
+                    pl.col("employment_type")
+                    .str.contains_any(values)
+                )
+
+                yield (
+                    (~match if exclude else match)
+                    .fill_null(True)
+                )
+
+        if config.max_post_age_hours is not None:
+            cutoff = (
+                datetime.now(ZoneInfo(timezone))
+                - timedelta(hours=config.max_post_age_hours)
+            )
+
+            yield (
+                (pl.col("posted_at") >= cutoff)
+                .fill_null(True)
+            )
+
+        if config.employers_exclude:
+            yield (
+                ~pl.col("employer")
+                .is_in(config.employers_exclude)
+            )
+
+        if config.titles_exclude:
+            pattern = "|".join(
+                map(re.escape, config.titles_exclude)
+            )
+
+            yield ~(
+                pl.col("title")
+                .str.contains(rf"(?i)\b(?:{pattern})\b")
+                .fill_null(False)
+            )
 
     @staticmethod
     def _project_columns(df: pl.LazyFrame) -> pl.LazyFrame:
@@ -66,25 +137,23 @@ class AcquisitionManager:
         return (
             df.with_columns(
                 pl.lit(None).alias(col)
-                for col in COLS
+                for col in JOB_COLS
                 if col not in existing
             )
-            .select(COLS)
+            .select(JOB_COLS)
         )
 
-    def acquire(self, preference) -> pl.DataFrame:
+    def acquire(
+        self,
+        preference: VacancyConfig,
+        **kwargs,
+    ) -> pl.DataFrame:
         return (
-            pl.DataFrame(
-                self._collect_postings(),
-                schema={
-                    **self.fields,
-                    "employer": pl.String,
-                },
-                strict=False,   # compensation format may come in float or int
-            )
+            self.retrieve_fn(**kwargs)
             .lazy()
             .pipe(self.transform_fn)
             .pipe(self._project_columns)
-            .filter(*iter_predicates(preference))
+            .pipe(self._normalize_job_types)
+            .filter(*self.iter_predicates(preference))
             .collect()
         )

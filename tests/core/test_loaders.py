@@ -105,14 +105,14 @@ def test_load_text_file_preserves_content(tmp_path):
     text = "Résumé\nPython and SQL\n"
     path.write_text(text, encoding="utf-8")
 
-    assert loaders.load_text_file(path) == text
+    assert loaders._load_text(path) == text
 
 
 def test_load_text_file_reports_missing_file(tmp_path):
     path = tmp_path / "missing.txt"
 
     with pytest.raises(FileNotFoundError) as err:
-        loaders.load_text_file(path)
+        loaders._load_text(path)
 
     assert str(path) in str(err.value)
     assert "aptivi init" in str(err.value)
@@ -133,7 +133,7 @@ def test_load_text_file_preserves_filesystem_error(
     monkeypatch.setattr(Path, "read_text", fail)
 
     with pytest.raises(error_type) as err:
-        loaders.load_text_file(path)
+        loaders._load_text(path)
 
     assert err.value is failure
 
@@ -143,7 +143,7 @@ def test_load_text_file_preserves_decode_error(tmp_path):
     path.write_bytes(b"\xff")
 
     with pytest.raises(UnicodeDecodeError):
-        loaders.load_text_file(path)
+        loaders._load_text(path)
 
 
 @pytest.mark.parametrize(
@@ -200,7 +200,7 @@ def test_load_yaml_file_rejects_malformed_yaml(tmp_path):
     )
 
     with pytest.raises(yaml.YAMLError) as err:
-        loaders.load_yaml_file(path, ProfileConfig)
+        loaders.load_yaml(path, ProfileConfig)
 
     message = str(err.value)
 
@@ -216,7 +216,7 @@ def test_load_yaml_file_rejects_non_mapping(tmp_path, content):
     path.write_text(content, encoding="utf-8")
 
     with pytest.raises(ConfigError, match="root:"):
-        loaders.load_yaml_file(path, VacancyConfig)
+        loaders.load_yaml(path, VacancyConfig)
 
 
 def test_load_yaml_file_rejects_incorrect_field_type(tmp_path):
@@ -229,18 +229,18 @@ def test_load_yaml_file_rejects_incorrect_field_type(tmp_path):
     with pytest.raises(
         ConfigError, match=r"execution\.max_apply_attempts:",
     ):
-        loaders.load_yaml_file(path, ApplicationConfig)
+        loaders.load_yaml(path, ApplicationConfig)
 
 
 def test_load_yaml_file_preserves_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError, match="aptivi init"):
-        loaders.load_yaml_file(
+        loaders.load_yaml(
             tmp_path / "missing.yaml", VacancyConfig,
         )
 
 
 def test_packaged_sources_validate():
-    result = loaders.load_yaml_file(
+    result = loaders.load_yaml(
         context.SOURCES_TEMPLATE_PATH, SourcesConfig,
     )
 
@@ -271,7 +271,7 @@ def test_load_sources_uses_runtime_registry(
     ):
         monkeypatch.setattr(context, name, path)
 
-    loaded = loaders.load_sources()
+    loaded = loaders.load_site_sources()
 
     assert type(loaded) is SourcesConfig
     assert loaded == SourcesConfig.model_validate(source_config)
@@ -293,7 +293,7 @@ def test_load_sources_does_not_fall_back_to_template(
         monkeypatch.setattr(context, name, path)
 
     with pytest.raises(FileNotFoundError, match="aptivi init"):
-        loaders.load_sources()
+        loaders.load_site_sources()
 
 
 def test_load_env_config_uses_schema_defaults(clean_environment):
@@ -343,4 +343,4 @@ def test_load_resume_text_uses_runtime_path(tmp_path, monkeypatch):
     path.write_text(text, encoding="utf-8")
     monkeypatch.setattr(context, "RESUME_TXT_PATH", path)
 
-    assert loaders.load_resume_text() == text
+    assert loaders.load_resume() == text

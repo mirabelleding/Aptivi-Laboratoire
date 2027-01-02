@@ -41,50 +41,48 @@ def validate_config(
         ) from None
 
 
-def load_text_file(path: Path) -> str:
+def _load_text(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
 
     except FileNotFoundError:
         raise FileNotFoundError(
             f"{path}: file not found. "
-            "Run 'aptivi init' to initialize the required files.",
+            "Run 'aptivi init' to initialize the required configurations.",
         ) from None
 
 
-def load_yaml_file(
-    path: Path, model: type[ConfigT],
+def load_yaml(
+    path: Path,
+    model: type[ConfigT],
 ) -> ConfigT:
     try:
-        data = yaml.safe_load(load_text_file(path))
+        data = yaml.safe_load(_load_text(path))
 
     except yaml.YAMLError:
-        # PyYAML's native error messages would contain excerpts from the source file, including passwords/credentials
-        raise yaml.YAMLError(
-            f"{path}: invalid YAML",
-        ) from None
+        raise ConfigError(f"Invalid YAML: {path}") from None
 
     return validate_config(data, model, str(path))
 
 
 def load_profile() -> ProfileConfig:
-    return load_yaml_file(context.PROFILE_PATH, ProfileConfig)
+    return load_yaml(context.PROFILE_PATH, ProfileConfig)
 
 
 def load_vacancy_config() -> VacancyConfig:
-    return load_yaml_file(
+    return load_yaml(
         context.VACANCY_CONFIG_PATH, VacancyConfig,
     )
 
 
 def load_application_config() -> ApplicationConfig:
-    return load_yaml_file(
+    return load_yaml(
         context.APPLICATION_CONFIG_PATH, ApplicationConfig,
     )
 
 
-def load_sources() -> SourcesConfig:
-    return load_yaml_file(
+def load_site_sources() -> SourcesConfig:
+    return load_yaml(
         context.SOURCES_CONFIG_PATH, SourcesConfig,
     )
 
@@ -108,5 +106,5 @@ def load_env_config() -> EnvironmentSettings:
     )
 
 
-def load_resume_text() -> str:
-    return load_text_file(context.RESUME_TXT_PATH)
+def load_resume() -> str:
+    return _load_text(context.RESUME_TXT_PATH)

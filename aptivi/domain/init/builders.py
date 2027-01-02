@@ -1,5 +1,6 @@
 import csv
 import json
+from textwrap import fill, wrap
 from types import UnionType
 from typing import Any, Union, get_args, get_origin
 
@@ -27,7 +28,7 @@ class ConfigDumper(yaml.SafeDumper):
         super().increase_indent(flow, indentless=False)
 
 
-def get_nested_model_type(
+def _get_nested_model_type(
     annotation: Any,
 ) -> type[BaseModel] | None:
     candidates = (
@@ -46,7 +47,7 @@ def get_nested_model_type(
     )
 
 
-def get_schema_defaults(
+def _get_schema_defaults(
     schema: type[BaseModel],
     *,
     by_alias: bool = False,
@@ -54,12 +55,17 @@ def get_schema_defaults(
     values = {}
 
     for name, field in schema.model_fields.items():
-        key = (field.serialization_alias or name) if by_alias else name
+        key = (
+            (field.serialization_alias or name)
+            if by_alias else name
+        )
 
         value = (
             None
             if field.is_required()
-            else field.get_default(call_default_factory=True)
+            else field.get_default(
+                call_default_factory=True
+            )
         )
 
         if isinstance(value, BaseModel):
@@ -83,11 +89,13 @@ def parse_input(text: str, annotation: Any) -> Any:
 
         return [
             value.strip()
-            for value in next(csv.reader(
-                [text],
-                skipinitialspace=True,
-                strict=True,
-            ))
+            for value in next(
+                csv.reader(
+                    [text],
+                    skipinitialspace=True,
+                    strict=True,
+                )
+            )
         ]
 
     try:
@@ -103,20 +111,38 @@ def prompt_field(
     *,
     from_existing: bool = False,
 ) -> Any:
-    label = field.description or name.replace("_", " ").capitalize()
-    required = field.is_required() and default is None
+    label = fill(
+        (
+            field.description
+            or name.replace("_", " ").capitalize()
+        ),
+        width=80,
+        break_long_words=False,
+        break_on_hyphens=False,
+    )
+
+    required = (
+        field.is_required()
+        and default is None
+    )
     sensitive = (
         not field.repr
-        or name.endswith(("password", "_key", "_token"))
+        or name.endswith(
+            ("password", "_key", "_token")
+        )
     )
 
     if default is not None:
         display = (
             "configured"
             if sensitive
-            else json.dumps(default, ensure_ascii=False)
+            else json.dumps(
+                default,
+                ensure_ascii=False,
+            )
         )
         value_label = "current" if from_existing else "default"
+
         label += f" ({value_label}: {display})"
 
     elif required:
@@ -161,7 +187,7 @@ def build_config(
     existing = existing or {}
 
     defaults = (
-        get_schema_defaults(schema, by_alias=by_alias)
+        _get_schema_defaults(schema, by_alias=by_alias)
         if defaults is None
         else defaults
     )
@@ -177,7 +203,7 @@ def build_config(
             if by_alias else name
         )
 
-        model = get_nested_model_type(field.annotation)
+        model = _get_nested_model_type(field.annotation)
         value = values[key]
 
         if model is not None:
@@ -206,7 +232,11 @@ def build_config(
 
             values[key] = build_config(
                 model,
-                value,
+                existing=existing.get(key),
+                defaults=(
+                    _get_schema_defaults(model, by_alias=by_alias)
+                    | (defaults.get(key) or {})
+                ),
                 by_alias=by_alias,
                 interactive=interactive,
             )
@@ -265,17 +295,24 @@ def build_yaml(
 
     for name, value in values.items():
         field = schema.model_fields.get(name)
+        model = (
+            _get_nested_model_type(field.annotation)
+            if field else None
+        )
+
+        if model and lines:
+            lines.append("")
 
         if field and field.description:
-            if lines and lines[-1]:
-                lines.append("")
-
             lines.extend(
                 f"{indent}# {line}"
-                for line in field.description.splitlines()
+                for line in wrap(
+                    field.description,
+                    width=80 - level - 2,
+                    break_long_words=False,
+                    break_on_hyphens=False,
+                )
             )
-
-        model = get_nested_model_type(field.annotation) if field else None
 
         if model and isinstance(value, dict) and value:
             lines.append(f"{indent}{name}:")
@@ -298,7 +335,12 @@ def build_yaml(
 
             lines.extend(
                 indent + line
-                for line in content.rstrip().splitlines()
+                for line
+                in content.rstrip().splitlines()
             )
 
-    return "\n".join(lines) + "\n" if lines else f"{indent}{{}}\n"
+    return (
+        "\n".join(lines) + "\n"
+        if lines
+        else f"{indent}{{}}\n"
+    )

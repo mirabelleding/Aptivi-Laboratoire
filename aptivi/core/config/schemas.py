@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from typing import Annotated, Any, Literal, Self, get_args
+from typing import Annotated, Any, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from jobspy.model import Site
@@ -23,21 +23,24 @@ JOBSPY_SITES = frozenset(site.value for site in Site)
 def _validate_jobspy_site(value: str) -> str:
     if value not in JOBSPY_SITES:
         raise ConfigError(
-            f"Expected one of: {', '.join(sorted(JOBSPY_SITES))}"
+            f'Expected one of: {', '.join(sorted(JOBSPY_SITES))}'
         )
 
     return value
 
 
 def _get_ats_sources() -> list[str]:
-    from aptivi.domain.acquire.boards import BOARDS
+    from aptivi.domain.acquire.boards import SOURCES
 
-    return list(BOARDS)
+    return [
+        site for site in SOURCES
+        if site != "jobspy"
+    ]
 
 
 def _validate_ats_provider(value: str) -> str:
     if value not in _get_ats_sources():
-        raise ConfigError(f"Unsupported ATS provider: {value}")
+        raise ConfigError(f'ATS provider: {value} currently not supported')
 
     return value
 
@@ -48,7 +51,7 @@ def _validate_timezone(value: str) -> str:
 
     except (ZoneInfoNotFoundError, ValueError) as exc:
 
-        raise ConfigError("Invalid IANA timezone name") from exc
+        raise ConfigError('Invalid IANA timezone name') from exc
 
     return value
 
@@ -80,7 +83,7 @@ Timezone = Annotated[str, AfterValidator(_validate_timezone)]
 
 
 class _Model(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
+    model_config = ConfigDict(extra='forbid', strict=True)
 
 
 # ---- Searches & Scoring----
@@ -88,18 +91,18 @@ class ScoreWeights(_Model):
     suitability: Annotated[
         float, Field(ge=0, le=1, allow_inf_nan=False)
     ] = Field(
-        description="Weight assigned to candidate suitability",
+        description='Weight assigned to candidate suitability',
     )
     desirability: Annotated[
         float, Field(ge=0, le=1, allow_inf_nan=False)
     ] = Field(
-        description="Weight assigned to position desirability",
+        description='Weight assigned to position desirability',
     )
 
-    @model_validator(mode="after")
+    @model_validator(mode='after')
     def validate_weight_sum(self) -> Self:
         if not math.isclose(self.suitability + self.desirability, 1.0):
-            raise ValueError("Scoring weights must sum to 1.0.")
+            raise ValueError('Scoring weights must sum to 1.0.')
 
         return self
 
@@ -107,80 +110,74 @@ class ScoreWeights(_Model):
 class Scoring(_Model):
     weights: ScoreWeights = Field(
         default_factory=lambda: ScoreWeights(
-            suitability=1.,
+            suitability=1.0,
             desirability=0.0,
+        ),
+        description=(
+            "Relative weights of candidate suitability and position desirability "
+            "in the final job-fit score. Weights must sum to 1.0."
         ),
     )
     candidate_preferences: str = Field(
-        default=None,
         description=(
-            "Desired position characteristics, responsibilities "
-            "and career preferences for desirability assessment"
+            "Describe your preferred roles, responsibilities, working conditions "
+            "and career objectives. The LLM uses this information to assess "
+            "how well each vacancy aligns with your preferences."
         ),
     )
 
-    @model_validator(mode="after")
+    @model_validator(mode='after')
     def validate_preferences(self) -> Self:
         if (
             self.weights.desirability > 0
             and not self.candidate_preferences.strip()
         ):
             raise ValueError(
-                "Candidate preferences are required "
-                "for weighted desirability scoring."
+                'Candidate preferences are required '
+                'for weighted desirability scoring.'
             )
 
         return self
 
 
-class RetrievalSettings(_Model):
-    requests_per_second: Annotated[
-        float, Field(gt=0, le=10)
-    ] = Field(
-        default=1.0,
-        description="Maximum requests per second",
-    )
-    max_retries: Annotated[int, Field(ge=0, le=5)] = Field(
-        default=2,
-        description="Maximum retries for transient request failures",
-    )
-    cooldown_seconds: Positive = Field(
-        default=60,
-        description="Fallback cooldown after HTTP 429 without Retry-After",
-    )
-    max_retry_wait_seconds: Positive = Field(
-        default=120,
-        description="Maximum permitted retry delay in seconds",
-    )
-    workday_detail_cache_hours: Nonnegative = Field(
-        default=24,
-        description=(
-            "Workday detail cache validity in hours; "
-            "0 disables cache reads"
-        ),
-    )
-
-
 class JobSpySettings(_Model):
     sites: list[JobSpySite] = Field(
-        default_factory=lambda: ["indeed", "linkedin"],
-        description="Job boards accessed through JobSpy",
+        default=["indeed", "linkedin", "glassdoor"],
+        description=(
+            "Job sites to search.\n"
+            f"Available sites: {', '.join(sorted(JOBSPY_SITES))}\n"
+        ),
     )
-    country: NonBlank = Field(
-        default="USA",
-        description="Country site for Indeed, Glassdoor and SEEK",
+    country: NonBlank | None = Field(
+        default=None,
+        description=(
+            "Country site for Indeed, Glassdoor and SEEK. "
+            "JobSpy defaults to USA"
+        ),
     )
-    results_per_site: Positive = Field(
-        default=50,
-        description="Requested results per site and query",
+    distance: Positive | None = Field(
+        default=None,
+        description="Search radius in miles; JobSpy defaults to 50",
     )
-    interval_seconds: Annotated[float, Field(ge=1)] = Field(
-        default=5.0,
-        description="Minimum interval between searches on a site",
+    results_per_site: Positive | None = Field(
+        default=None,
+        description=(
+            "Maximum requested results per site and search query.\n"
+            "Jobspy defaults to 15"
+        ),
     )
-    glassdoor_location_map: dict[str, str] = Field(
-        default_factory=dict,
-        description="Location name overrides for Glassdoor searches",
+    proxies: NonBlank | list[NonBlank] | None = Field(
+        default=None,
+        description=(
+            "Proxy addresses in user:pass@host:port format.\n"
+            "Multiple proxies are used in round-robin order.\n"
+            "Use 'localhost' for a direct connection.\n"
+            "SOCKS proxies for LinkedIn, Indeed and BDJobs require requests[socks]."
+        ),
+    )
+    ca_cert: NonBlank | None = Field(
+        default=None,
+        description="Path to the CA certificate file for proxy connections",
     )
 
 
@@ -193,90 +190,86 @@ class LLMSettings(_Model):
     )
     url: str | None = Field(
         default=None,
-        description="Base URL for a custom LLM endpoint",
+        description='Base URL for a custom LLM endpoint',
     )
 
 
-class ProxyConfig(_Model):
-    host: NonEmpty
-    port: Annotated[int, Field(ge=1, le=65535)]
-    username: str | None = None
-    password: str | None = Field(default=None, repr=False)
+class VacancyExclusions(_Model):
+    employment_types: list[NonBlank] = Field(
+        default_factory=list,
+        description="Excluded employment arrangements, e.g. contract, internship, etc.",
+    )
+    employers: list[NonBlank] = Field(
+        default_factory=list,
+        description="Excluded employers",
+    )
+    titles: list[NonBlank] = Field(
+        default_factory=list,
+        description="Excluded job title keywords or phrases, separate by comma",
+    )
 
 
 class VacancyConfig(_Model):
     llm: LLMSettings = Field(
         default_factory=LLMSettings,
-        description="LLM configuration for acquisition and scoring",
+        description='LLM configuration for acquisition and scoring',
     )
 
     # Eligibility
     max_post_age_hours: Positive | None = Field(
         default=None,
         description=(
-            "Maximum posting age in hours; null disables the limit. "
-            "Vacancies with unknown posting dates are retained."
+            'Maximum posting age in hours; null disables the limit. '
+            'Vacancies with unknown posting dates are retained.'
         ),
     )
     location_accept: list[NonBlank] = Field(
         min_length=1,
-        description="Accepted geographic locations; at least one required",
+        description='Accepted geographic locations',
     )
     location_remote_accept: list[NonBlank] = Field(
         default_factory=list,
-        description="Additional accepted locations for remote vacancies",
+        description='Additional accepted locations for remote vacancies',
     )
-    employment_types: list[NonBlank] = Field(
-        default_factory=list,
+    employment_types: list[NonBlank] | None = Field(
+        default=None,
         description=(
-            "Accepted employment arrangements: full-time, part-time, etc."
+            "Accepted employment arrangements, e.g. full-time or part-time. "
+            "Leave blank to accept all."
         ),
     )
-    workplace_types: list[NonBlank] = Field(
-        default_factory=list,
-        description="Accepted workplace arrangements: onsite, hybrid, remote",
+    workplace_types: list[NonBlank] | None = Field(
+        default=None,
+        description=(
+            "Accepted workplace arrangements, e.g. onsite, hybrid or remote. "
+            "Leave blank to accept all."
+        ),
     )
 
     # Exclusions
-    employment_types_exclude: list[NonBlank] = Field(
-        default_factory=list,
-    )
-    employers_exclude: list[NonBlank] = Field(
-        default_factory=list,
-    )
-    titles_exclude: list[NonBlank] = Field(
-        default_factory=list,
-        description="Excluded job title keywords or phrases",
+    exclusions: VacancyExclusions = Field(
+        description="Vacancy exclusion criteria",
     )
 
     # Acquisition
-    search_queries: list[NonBlank] = Field(
+    search_terms: list[NonBlank] = Field(
         default_factory=list,
-        description="Search terms for query-based vacancy acquisition",
-    )
-    retrieval: RetrievalSettings = Field(
-        default_factory=RetrievalSettings,
-        description="Retrieval rate limits, retry policies and caching",
+        description='Search terms for job postings',
     )
     jobspy: JobSpySettings = Field(
         default_factory=JobSpySettings,
-        description="JobSpy acquisition configuration",
+        description='Postings retrieved via JobSpy;\nFor more information: '
+        'https://github.com/speedyapply/JobSpy',
     )
     ats_sources: list[ATSProvider] = Field(
         default_factory=_get_ats_sources,
-        description="Enabled public ATS providers",
-    )
-
-    # Network
-    proxy: ProxyConfig | None = Field(
-        default=None,
-        description="Optional proxy for acquisition",
+        description='Enabled public ATS providers',
     )
 
     # Scoring
     scoring: Scoring = Field(
         default_factory=Scoring,
-        description="Bidirectional job-fit assessment",
+        description='Bidirectional job-fit assessment',
     )
 
 
@@ -317,81 +310,135 @@ class PortalCredentials(_Model):
 
 class Consent(_Model):
     # Recruitment portal
-    recruitment_portal_terms: Preference = None
-    application_data_processing: Preference = None
-    applicant_profile_storage: Preference = None
-    application_data_retention: Preference = None
+    recruitment_portal_terms: Preference = Field(
+        default=None,
+        description="Do you accept the recruitment portal's terms and conditions?",
+    )
+    application_data_processing: Preference = Field(
+        default=None,
+        description="Do you consent to the processing of personal data for your application?",
+    )
+    applicant_profile_storage: Preference = Field(
+        default=None,
+        description="Do you consent to the employer storing your applicant profile?",
+    )
+    application_data_retention: Preference = Field(
+        default=None,
+        description="Do you consent to retaining your application data after recruitment concludes?",
+    )
 
     # Communications
-    current_application_contact: Preference = None
-    future_opportunities_contact: Preference = None
-    recruitment_events_contact: Preference = None
-    marketing_communications: Preference = None
+    current_application_contact: Preference = Field(
+        default=None,
+        description="May the employer contact you regarding your current application?",
+    )
+    future_opportunities_contact: Preference = Field(
+        default=None,
+        description="May the employer contact you about future job opportunities?",
+    )
+    recruitment_events_contact: Preference = Field(
+        default=None,
+        description="May the employer contact you about recruitment events?",
+    )
+    marketing_communications: Preference = Field(
+        default=None,
+        description="Do you agree to receive marketing communications?",
+    )
 
     # Assessment
-    background_check: Preference = None
-    interview_recording: Preference = None
-    interview_transcription: Preference = None
-    ai_assisted_evaluation: Preference = None
-    biometric_analysis: Preference = None
+    background_check: Preference = Field(
+        default=None,
+        description="Do you consent to employment-related background checks?",
+    )
+    interview_recording_and_transcription: Preference = Field(
+        default=None,
+        description="Do you consent to interview recording and transcription?",
+    )
+    ai_assisted_evaluation: Preference = Field(
+        default=None,
+        description="Do you consent to AI-assisted screening and evaluation of your application?",
+    )
+    biometric_analysis: Preference = Field(
+        default=None,
+        description="Do you consent to biometric analysis of your voice, face or other characteristics?",
+    )
 
     # Other data usage
-    secondary_data_usage: Preference = None
+    secondary_data_usage: Preference = Field(
+        default=None,
+        description="Do you consent to the use of your personal data beyond recruitment purposes?",
+    )
 
 
-class EEOVoluntary(_Model):
-    gender: str | None = None
-    pronouns: str | None = None
-    race_ethnicity: str | None = None
-    veteran_status: Preference = None
-    lgbtq: Preference = None
-    disability_status: Preference = None
+class VoluntarySelfIdentification(_Model):
+    gender: str | None = Field(
+        description="Gender identity",
+    )
+    pronouns: str | None = Field(
+        description="Preferred personal pronouns",
+    )
+    race_ethnicity: str | None = Field(
+        description="Racial or ethnic identity",
+    )
+    veteran_status: Preference = Field(
+        description="Military service or veteran status",
+    )
+    lgbtq: Preference = Field(
+        description="LGBTQ+ self-identification",
+    )
+    disability_status: Preference = Field(
+        description="Disability status",
+    )
 
 
 class ProfileConfig(_Model):
     personal: Personal = Field(
-        description="Personal identification and contact information",
+        description='Personal identification and contact information',
     )
     work_authorization: WorkAuthorization = Field(
-        description="Work authorization and sponsorship requirements",
+        description='Work authorization and sponsorship requirements',
     )
     compensation: Compensation = Field(
-        description="Compensation expectations for application responses",
+        description='Compensation expectations for application responses',
     )
 
     skills: list[NonBlank] = Field(
         default_factory=list,
-        description="Skills for filling application forms",
+        description='Skills for filling application forms',
     )
     earliest_start_date: str | None = Field(
-        description="Earliest available employment start date or notice period",
+        description='Earliest available employment start date or notice period',
         default=None,
     )
 
     screening_answers: dict[str, Any] = Field(
         default_factory=dict,
-        description="Application screening questions and their predefined answers",
+        description='Application screening questions and their predefined answers',
     )
-    application_instructions: str = Field(
-        default_factory=None,
-        description="Custom instructions appended to the application agent's prompt",
+    application_instructions: str | None = Field(
+        description='Custom instructions appended to the application agent prompt',
     )
 
     portal_credentials: PortalCredentials | None = Field(
         description=(
-            "Credentials used by the application agent for "
-            "recruitment portal registration and sign-in"
+            'Credentials used by the application agent for '
+            'recruitment portal registration and sign-in'
         ),
     )
-    consent: Consent = Field(default_factory=Consent)
-    eeo_voluntary: EEOVoluntary = Field(default_factory=EEOVoluntary)
-
+    consent: Consent = Field(
+        default_factory=Consent,
+        description="Consent preferences for employer application forms.",
+    )
+    eeo_voluntary: VoluntarySelfIdentification = Field(
+        default_factory=VoluntarySelfIdentification,
+        description="Voluntary self-identification for equal employment opportunity (EEO) reporting.",
+    )
 
 # ---- sources ---
 class ATSBoard(_Model):
     name: NonEmpty | None = None
     enabled: bool = True
-    region: Literal["global", "eu"] = "global"
+    region: Literal['global', 'eu'] = 'global'
 
 
 class WorkdayBoard(_Model):
@@ -405,7 +452,7 @@ class WorkdayBoard(_Model):
 class ScrapeSite(_Model):
     name: NonEmpty
     url: NonEmpty
-    type: Literal["search", "static"]
+    type: Literal['search', 'static']
 
 
 class BlockedSources(_Model):
@@ -424,15 +471,15 @@ class SourcesConfig(_Model):
     blocked_sso: list[str]
     base_urls: dict[str, str | None]
 
-    @field_validator("workday", "greenhouse", "lever", "ashby")
+    @field_validator('workday', 'greenhouse', 'lever', 'ashby')
     @classmethod
     def validate_board_slugs(cls, value):
         import re
 
         if any(
             (
-                not re.fullmatch(r"[A-Za-z0-9_.-]+", slug)
-                or slug in {".", ".."}
+                not re.fullmatch(r'[A-Za-z0-9_.-]+', slug)
+                or slug in {'.', '..'}
             )
             for slug in value
         ):
@@ -454,20 +501,20 @@ class EnvironmentSettings(_Model):
     llm_api_key: str | None = Field(
         default=None,
         repr=False,
-        description="API key for the configured preparation LLM provider",
+        description='API key for the configured preparation LLM provider',
     )
     capsolver_api_key: str | None = Field(
         default=None,
         repr=False,
-        description="CapSolver API key for CAPTCHA resolution",
+        description='CapSolver API key for CAPTCHA resolution',
     )
     ssl_cert_file: str | None = Field(
         default=None,
-        description="Path to a custom TLS CA certificate bundle",
+        description='Path to a custom TLS CA certificate bundle',
     )
     timezone: Timezone = Field(
-        default="UTC",
-        description="Used for record timestamps (IANA timezone name format)",
+        default='UTC',
+        description='Timezone (IANA timezone name format)',
     )
 
 
@@ -482,44 +529,44 @@ class ExecutionSettings(_Model):
         default=7,
         ge=0,
         le=10,
-        description="Minimum fit score eligible for application",
+        description='Minimum fit score eligible for application',
     )
     max_apply_attempts: Positive = Field(
         default=3,
-        description="Maximum application attempts per vacancy",
+        description='Maximum application attempts per vacancy',
     )
     poll_interval: Positive = Field(
         default=60,
-        description="Polling interval for an empty application queue (seconds)",
+        description='Polling interval for an empty application queue (seconds)',
     )
     apply_timeout: Positive = Field(
         default=600,
-        description="Maximum agent execution duration (seconds)",
+        description='Maximum agent execution duration (seconds)',
     )
     inactivity_timeout: Positive = Field(
         default=120,
-        description="Maximum duration without agent progress (seconds)",
+        description='Maximum duration without agent progress (seconds)',
     )
     tool_timeout: Positive = Field(
         default=90,
-        description="Maximum duration of an individual MCP invocation (seconds)",
+        description='Maximum duration of an individual MCP invocation (seconds)',
     )
     max_tool_calls: Positive = Field(
         default=120,
-        description="Maximum observed MCP tool calls per application attempt",
+        description='Maximum observed MCP tool calls per application attempt',
     )
 
 
 class BrowserSettings(_Model):
     window_size: str = Field(
-        default="1024,768",
-        pattern=r"^[1-9][0-9]*,[1-9][0-9]*$",
-        description="Chrome window dimensions (width,height)",
+        default='1024,768',
+        pattern=r'^[1-9][0-9]*,[1-9][0-9]*$',
+        description='Chrome window dimensions (width,height)',
     )
     viewport: str = Field(
-        default="1280x900",
-        pattern=r"^[1-9][0-9]*x[1-9][0-9]*$",
-        description="Playwright viewport dimensions (width x height)",
+        default='1280x900',
+        pattern=r'^[1-9][0-9]*x[1-9][0-9]*$',
+        description='Playwright viewport dimensions (width x height)',
     )
 
 
@@ -534,24 +581,24 @@ class IntegrationSettings(_Model):
 
 class ExperientialLearningSettings(_Model):
     selection_algorithm: Literal[
-        "frequency",
-        "posterior_mean",
-        "thompson_sampling",
+        'frequency',
+        'posterior_mean',
+        'thompson_sampling',
     ] = Field(
-        default="thompson_sampling",
+        default='thompson_sampling',
         description=(
-            "Algorithm for selecting knowledge from previous application experiences: "
-            "frequency favours frequently encountered records, "
-            "posterior_mean favours records with higher estimated success rates, "
-            "and thompson_sampling balances proven usefulness with exploration"
+            'Algorithm for selecting knowledge from previous application experiences: '
+            'frequency favours frequently encountered records, '
+            'posterior_mean favours records with higher estimated success rates, '
+            'and thompson_sampling balances proven usefulness with exploration'
         ),
     )
     efficiency_ranking: bool = Field(
         default=False,
         description=(
-            "Enable secondary knowledge ranking based on execution efficiency, "
-            "considering application duration, token consumption and tool calls "
-            "relative to comparable application contexts"
+            'Enable secondary knowledge ranking based on execution efficiency, '
+            'considering application duration, token consumption and tool calls '
+            'relative to comparable application contexts'
         ),
     )
 
@@ -559,21 +606,21 @@ class ExperientialLearningSettings(_Model):
 class ApplicationConfig(_Model):
     agent: ApplicationAgentSettings = Field(
         default_factory=ApplicationAgentSettings,
-        description="Application agent configuration",
+        description='Application agent configuration',
     )
     execution: ExecutionSettings = Field(
         default_factory=ExecutionSettings,
-        description="Application execution criteria and operational limits",
+        description='Application execution criteria and operational limits',
     )
     browser: BrowserSettings = Field(
         default_factory=BrowserSettings,
-        description="Browser configuration",
+        description='Browser configuration',
     )
     integrations: IntegrationSettings = Field(
         default_factory=IntegrationSettings,
-        description="External service integrations",
+        description='External service integrations',
     )
     experiential_learning: ExperientialLearningSettings = Field(
         default_factory=ExperientialLearningSettings,
-        description="Experiential learning configuration",
+        description='Experiential learning configuration',
     )
