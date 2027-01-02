@@ -84,7 +84,7 @@ def parse_input(text: str, annotation: Any) -> Any:
         return text
 
     if get_origin(annotation) is list:
-        if text.lstrip().startswith("["):
+        if text.lstrip().startswith('['):
             return json.loads(text)
 
         return [
@@ -111,15 +111,7 @@ def prompt_field(
     *,
     from_existing: bool = False,
 ) -> Any:
-    label = fill(
-        (
-            field.description
-            or name.replace("_", " ").capitalize()
-        ),
-        width=80,
-        break_long_words=False,
-        break_on_hyphens=False,
-    )
+    label = field.description or name.replace('_', ' ').capitalize()
 
     required = (
         field.is_required()
@@ -128,25 +120,25 @@ def prompt_field(
     sensitive = (
         not field.repr
         or name.endswith(
-            ("password", "_key", "_token")
+            ('password', '_key', '_token')
         )
     )
 
     if default is not None:
         display = (
-            "configured"
+            'configured'
             if sensitive
             else json.dumps(
                 default,
                 ensure_ascii=False,
             )
         )
-        value_label = "current" if from_existing else "default"
+        value_label = 'current' if from_existing else 'default'
 
-        label += f" ({value_label}: {display})"
+        label += f' ({value_label}: {display})'
 
     elif required:
-        label += " (required)"
+        label += ' (required)'
 
     adapter = TypeAdapter(field.rebuild_annotation())
 
@@ -154,7 +146,7 @@ def prompt_field(
         response = Prompt.ask(
             label,
             password=sensitive,
-            default="",
+            default='',
             show_default=False,
             console=console,
         )
@@ -170,10 +162,10 @@ def prompt_field(
 
         except ValidationError as exc:
             for error in exc.errors(include_input=False):
-                print(error["msg"])
+                print(error['msg'])
 
         except (ValueError, csv.Error):
-            print("Invalid input format.")
+            print('Invalid input format.')
 
 
 def build_config(
@@ -210,14 +202,14 @@ def build_config(
             if interactive:
                 console_section_header(
                     field.description
-                    or name.replace("_", " ").capitalize()
+                    or name.replace('_', ' ').capitalize()
                 )
 
             nullable = type(None) in get_args(field.annotation)
 
             if nullable and interactive:
                 if not Confirm.ask(
-                    f"Configure {key.replace('_', ' ')}?",
+                    f'Configure {key.replace('_', ' ')}?',
                     default=value is not None,
                     console=console,
                 ):
@@ -268,20 +260,20 @@ def build_dotenv(
     for key, value in values.items():
         if description := descriptions.get(key):
             if lines and lines[-1]:
-                lines.append("")
+                lines.append('')
 
             lines.extend(
-                f"# {line}" for line in description.splitlines()
+                f'# {line}' for line in description.splitlines()
             )
 
         if value is None:
-            lines.append(f"# {key}=")
+            lines.append(f'# {key}=')
 
         else:
-            escaped = value.replace("\\", "\\\\").replace("'", "\\'")
-            lines.append(f"{key}='{escaped}'")
+            escaped = value.replace('\\', '\\\\').replace('"', '\\"')
+            lines.append(f'{key}="{escaped}"')
 
-    return "\n".join(lines) + "\n"
+    return '\n'.join(lines) + '\n'
 
 
 def build_yaml(
@@ -291,7 +283,7 @@ def build_yaml(
     level: int = 0,
 ) -> str:
     lines: list[str] = []
-    indent = " " * level
+    indent = ' ' * level
 
     for name, value in values.items():
         field = schema.model_fields.get(name)
@@ -301,21 +293,16 @@ def build_yaml(
         )
 
         if model and lines:
-            lines.append("")
+            lines.append('')
 
         if field and field.description:
             lines.extend(
-                f"{indent}# {line}"
-                for line in wrap(
-                    field.description,
-                    width=80 - level - 2,
-                    break_long_words=False,
-                    break_on_hyphens=False,
-                )
+                f'{indent}# {line}'
+                for line in field.description.splitlines()
             )
 
         if model and isinstance(value, dict) and value:
-            lines.append(f"{indent}{name}:")
+            lines.append(f'{indent}{name}:')
             lines.extend(
                 build_yaml(
                     model,
@@ -340,7 +327,7 @@ def build_yaml(
             )
 
     return (
-        "\n".join(lines) + "\n"
+        '\n'.join(lines) + '\n'
         if lines
-        else f"{indent}{{}}\n"
+        else f'{indent}{{}}\n'
     )

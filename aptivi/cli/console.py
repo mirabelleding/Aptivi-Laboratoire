@@ -22,7 +22,10 @@ def console_file_header(title: str) -> None:
 
 def console_section_header(title: str) -> None:
     console.rule(
-        Text(title, style="header.section"),
+        Text(
+            f"──── {title}",
+            style="header.section",
+        ),
         style="header.section",
         characters="─",
         align="left",

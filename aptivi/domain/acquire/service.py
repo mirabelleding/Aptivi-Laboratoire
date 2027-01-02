@@ -2,12 +2,10 @@ import logging
 import re
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
 
 import polars as pl
 
 from aptivi.core.config.schemas import VacancyConfig
-from aptivi.core.context import TIMEZONE
 
 from .transformations import JOB_COLS
 from .types import SourceConfig
@@ -28,11 +26,11 @@ class AcquisitionManager:
     @staticmethod
     def _normalize_job_types(df: pl.LazyFrame) -> pl.LazyFrame:
         return df.with_columns(
-            pl.col("employment_type")
+            pl.col('employment_type')
             .str.to_lowercase()
-            .str.replace_all(r"(full|part)[\s_-]+time\b", "${1}time"),
+            .str.replace_all(r'(full|part)[\s_-]+time\b', '${1}time'),
 
-            pl.col("workplace_type").str.to_lowercase(),
+            pl.col('workplace_type').str.to_lowercase(),
         )
 
     @staticmethod
@@ -42,7 +40,7 @@ class AcquisitionManager:
     ) -> pl.Expr:
         local_match, remote_match = (
             (
-                pl.col("location")
+                pl.col('location')
                 .list.eval(
                     pl.element().str.contains_any(
                         patterns,
@@ -60,8 +58,8 @@ class AcquisitionManager:
         )
 
         is_remote = (
-            pl.col("workplace_type")
-            .eq("remote")
+            pl.col('workplace_type')
+            .eq('remote')
             .fill_null(False)
         )
 
@@ -71,7 +69,6 @@ class AcquisitionManager:
     def iter_predicates(
         cls,
         config: VacancyConfig,
-        timezone: str = TIMEZONE,
     ) -> Iterator[pl.Expr]:
 
         if config.location_accept or config.location_remote_accept:
@@ -82,7 +79,7 @@ class AcquisitionManager:
 
         if config.workplace_types:
             yield (
-                pl.col("workplace_type")
+                pl.col('workplace_type')
                 .is_in(config.workplace_types)
                 .fill_null(True)
             )
@@ -93,7 +90,7 @@ class AcquisitionManager:
         ):
             if values:
                 match = (
-                    pl.col("employment_type")
+                    pl.col('employment_type')
                     .str.contains_any(values)
                 )
 
@@ -104,29 +101,29 @@ class AcquisitionManager:
 
         if config.max_post_age_hours is not None:
             cutoff = (
-                datetime.now(ZoneInfo(timezone))
+                datetime.now()
                 - timedelta(hours=config.max_post_age_hours)
             )
 
             yield (
-                (pl.col("posted_at") >= cutoff)
+                (pl.col('posted_at') >= cutoff)
                 .fill_null(True)
             )
 
         if config.employers_exclude:
             yield (
-                ~pl.col("employer")
+                ~pl.col('employer')
                 .is_in(config.employers_exclude)
             )
 
         if config.titles_exclude:
-            pattern = "|".join(
+            pattern = '|'.join(
                 map(re.escape, config.titles_exclude)
             )
 
             yield ~(
-                pl.col("title")
-                .str.contains(rf"(?i)\b(?:{pattern})\b")
+                pl.col('title')
+                .str.contains(rf'(?i)\b(?:{pattern})\b')
                 .fill_null(False)
             )
 

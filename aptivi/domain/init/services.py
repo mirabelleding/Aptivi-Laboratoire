@@ -1,5 +1,4 @@
 import shutil
-from functools import partial
 from pathlib import Path
 
 import yaml
@@ -39,16 +38,16 @@ def setup_resume(
     txt_path: Path,
 ) -> None:
     console.print(
-        "Supply a résumé PDF for application uploads and "
-        "its matching text version for LLM context."
+        'Supply a résumé PDF for application uploads and '
+        'its matching text version for LLM context.'
     )
 
     for label, destination in (
-        ("Résumé (.pdf) path", pdf_path),
-        ("Matching résumé (.txt) path", txt_path),
+        ('Résumé (.pdf) path', pdf_path),
+        ('Matching résumé (.txt) path', txt_path),
     ):
-        if destination.is_file():
-            label += " (current: configured)"
+        configured = destination.is_file()
+        label += ' (current: configured)' if configured else ' (required)'
 
         while True:
             response = Prompt.ask(
@@ -57,10 +56,14 @@ def setup_resume(
             ).strip()
 
             if not response:
-                break
+                if configured:
+                    break
+
+                console.print('[red]Field required.[/red]')
+                continue
 
             source = Path(
-                response.strip("\"'"),
+                response.strip('\'"'),
             ).expanduser().resolve()
 
             if (
@@ -68,12 +71,9 @@ def setup_resume(
                 or source.suffix.lower() != destination.suffix
             ):
                 console.print(
-                    f"[red]Supply an existing {destination.suffix} file.[/red]"
+                    f'[red]Supply a valid {destination.suffix} file path.[/red]'
                 )
                 continue
-
-            if destination.is_symlink():
-                raise OSError(f"Refusing to overwrite a symlink: {destination}")
 
             if source != destination.resolve():
                 shutil.copy2(source, destination)
@@ -125,18 +125,18 @@ def setup_yaml(
     if path.exists():
         try:
             existing = yaml.safe_load(
-                path.read_text(encoding="utf-8"),
+                path.read_text(encoding='utf-8'),
             )
 
         except yaml.YAMLError:
-            raise ConfigError(f"Invalid YAML: {path}") from None
+            raise ConfigError(f'Invalid YAML: {path}') from None
 
         if existing is None:
             existing = {}
 
         if not isinstance(existing, dict):
             raise ConfigError(
-                f"Expected a configuration mapping: {path}",
+                f'Expected a configuration mapping: {path}',
             )
 
     values = build_config(
@@ -146,7 +146,7 @@ def setup_yaml(
     )
 
     if interactive:
-        values = schema.model_validate(values).model_dump(mode="json")
+        values = schema.model_validate(values).model_dump(mode='json')
 
     write_private_text_file(
         path,
@@ -160,7 +160,7 @@ def setup_sources(path: Path) -> None:
 
     write_private_text_file(
         path,
-        SOURCES_TEMPLATE_PATH.read_text(encoding="utf-8"),
+        SOURCES_TEMPLATE_PATH.read_text(encoding='utf-8'),
     )
 
 
@@ -175,7 +175,7 @@ def _confirm_reconfiguration(
         return False
 
     return Confirm.ask(
-        f"file {path.name} already exists. Reconfigure?",
+        f'file {path.name} already exists. Reconfigure?',
         default=False,
         console=console,
     )
@@ -195,7 +195,7 @@ def run_init(
     initialize_directories()
     setup_sources(src_path)
 
-    console_file_header("Environment settings")
+    console_file_header('Environment settings')
 
     if _confirm_reconfiguration(env_path, interactive):
         setup_dotenv(
@@ -204,16 +204,16 @@ def run_init(
         )
 
     if interactive:
-        console_file_header("Résumé")
+        console_file_header('Résumé')
         setup_resume(
             resume_pdf_path,
             resume_txt_path,
         )
 
     for title, path, schema in (
-        ("Applicant profile", profile_path, ProfileConfig),
-        ("Vacancy configuration", vacancy_path, VacancyConfig),
-        ("Application configuration", application_path, ApplicationConfig),
+        ('Applicant profile', profile_path, ProfileConfig),
+        ('Vacancy configuration', vacancy_path, VacancyConfig),
+        ('Application configuration', application_path, ApplicationConfig),
     ):
         console_file_header(title)
 
@@ -224,4 +224,4 @@ def run_init(
                 interactive,
             )
 
-    console.print("[green]Configuration completed.[/green]")
+    console.print('[green]Configuration completed.[/green]')
